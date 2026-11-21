@@ -1079,8 +1079,10 @@ function norm(d){
   emp=emp.map(function(e){if(!e.nivel)e.nivel="LIMITADO";return e;});
   return{ventas:d&&d.ventas?d.ventas:S.ventas||[],inventario:d&&d.inventario?d.inventario:{},compras:d&&d.compras?d.compras:S.compras||[],gastos:d&&d.gastos?d.gastos:S.gastos||[],comprasUSDT:d&&d.comprasUSDT?d.comprasUSDT:S.comprasUSDT||[],servicios:d&&d.servicios?d.servicios:["DISENO","IMPRESION","CORTE"],metaMensual:d&&d.metaMensual?d.metaMensual:3000,tasaBCV:d&&d.tasaBCV?d.tasaBCV:0,tasaBinance:d&&d.tasaBinance?d.tasaBinance:0,tasaLastSync:d&&d.tasaLastSync?d.tasaLastSync:null,empleados:emp,inicioPeriodo:d&&d.inicioPeriodo?d.inicioPeriodo:null,saldoInicial:d&&d.saldoInicial?parseFloat(d.saldoInicial)||0:0,productos:d&&d.productos?d.productos:SEED_PROD.map(function(p){return Object.assign({},p);}),facturaCounter:d&&d.facturaCounter?d.facturaCounter:22,fondoReset:!!(d&&d.fondoReset)};
 }
+function normSorted(d){var r=norm(d);var prev=S;S=r;sortProductos();S=prev;return r;}
 async function sync(){
   try {
+    sortProductos();
     var metadata = {
       inventario: S.inventario || {},
       servicios: S.servicios || [],
@@ -1105,8 +1107,21 @@ async function sync(){
 /* Numero de factura correlativo (4 digitos), compartido para todas las ventas
    que no vengan ya con un numero de Presupuesto/Nota de Entrega propio. */
 function fmtFactura(num){return String(num).padStart(4,"0");}
+/* Numeros ya usados por facturas/ventas y notas de entrega (ventas + historial guardado), para no repetir nunca. */
+function numerosUsados(excluirDocId){
+  var set={};
+  function add(x){var k=parseInt(String(x||"").replace(/\D/g,""),10);if(k>0)set[k]=true;}
+  (S.ventas||[]).forEach(function(v){add(v.numeroFactura);if(v.origenDocumento&&v.origenDocumento.tipo==="entrega")add(v.origenDocumento.numero);});
+  try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf("gp_doc_")===0&&k.slice(3)!==excluirDocId){var d=JSON.parse(localStorage.getItem(k));if(d&&d.type==="entrega")add(d.number);}}}catch(e){}
+  return set;
+}
+function siguienteFactura(excluirDocId){
+  var u=numerosUsados(excluirDocId),mx=0;
+  Object.keys(u).forEach(function(k){if(+k>mx)mx=+k;});
+  return Math.max(S.facturaCounter||1,mx+1);
+}
 async function nextFacturaNumber(){
-  var num=S.facturaCounter||1;
+  var num=siguienteFactura();
   S.facturaCounter=num+1;
   await sync();
   return fmtFactura(num);
@@ -1117,7 +1132,7 @@ function softRender(){if(_typing()){_softPend=true;return;}render();}
 document.addEventListener("focusout",function(){if(_softPend)setTimeout(function(){if(!_typing()){_softPend=false;render();}},300);});
 var dataLoaded=false;
 DOC.onSnapshot(
-  function(doc){if(doc.exists){S=norm(doc.data());softRender();}else{S=norm(null);} dataLoaded=true; },
+  function(doc){if(doc.exists){S=normSorted(doc.data());softRender();}else{S=norm(null);} dataLoaded=true; },
   function(error) {
     console.error("Error leyendo de Firebase:", error);
     alert("Hubo un error al leer de la base de datos:\n" + error.message);
@@ -1421,7 +1436,7 @@ function rVentas(app){
     '<div class="c fa fa2">'+
     '<div class="step"><div class="stepn">2</div><div class="stept">Agregar productos</div></div>'+
     '<label class="lbl">Descripcion del trabajo</label><input id="vConc" placeholder="Ej: BANNER 3x2m" class="inp" style="text-transform:uppercase">'+
-    '<label class="lbl">Producto por unidad (opcional)</label><div style="display:flex;gap:8px;align-items:stretch"><select id="vProd" class="inp" style="flex:1;margin-bottom:0" onchange="onProdChange()"><option value="">-- Sin producto por unidad --</option>'+pOpts+'</select><button type="button" class="btn bs bsm" onclick="nuevoProductoRapido()" style="flex-shrink:0">+ Nuevo</button></div>'+
+    '<label class="lbl">Producto por unidad (opcional)</label><div style="display:flex;gap:8px;align-items:stretch"><select id="vProd" class="inp" style="flex:1;margin-bottom:0" onchange="onProdChange()"><option value="">-- Sin producto por unidad --</option>'+pOpts+'</select><button type="button" class="btn bs bsm" onclick="editarProductoVender()" style="flex-shrink:0;color:#60a5fa">Editar</button><button type="button" class="btn bs bsm" onclick="nuevoProductoRapido()" style="flex-shrink:0">+ Nuevo</button></div>'+
     '<div id="vUnidWrap" style="display:none"><label class="lbl">Unidades pedidas</label><input id="vUnid" type="number" placeholder="Ej: 500" class="inp" oninput="autoPrice()"><div class="hint" id="vProdHint"></div></div>'+
     '<label class="lbl">Material (opcional)</label><select id="vMat" class="inp" onchange="autoPrice()"><option value="">-- Sin material --</option>'+mOpts+'</select>'+
     '<label class="lbl">Servicio (opcional)</label><select id="vServ" class="inp"><option value="">-- Sin servicio --</option>'+sOpts+'</select>'+
@@ -2020,6 +2035,29 @@ window.anularPagoProveedor=async function(gid){
 };
 /* ===== PRODUCTOS POR UNIDAD (stickers): precio fijo por pieza, sin stock ===== */
 var fmtP=function(v){var x=parseFloat(v)||0;var s=x.toFixed(4).replace(/0+$/,"");if((s.split(".")[1]||"").length<2)s=x.toFixed(2);return s;};
+/* Medida de un producto (ej. "STICKER 5X5 MECHAR" -> "5X5"). Productos con la misma medida comparten precio. */
+function prodSize(nombre){
+  var m=String(nombre||"").toUpperCase().match(/(\d+(?:[.,]\d+)?)\s*X\s*(\d+(?:[.,]\d+)?)/);
+  return m?(m[1].replace(",",".")+"X"+m[2].replace(",",".")):"";
+}
+/* Aplica el nuevo precio a todos los demas productos con la misma medida. Devuelve cuantos cambio. */
+function syncPrecioMedida(p,precio){
+  var sz=prodSize(p.nombre);if(!sz)return 0;
+  var c=0;
+  (S.productos||[]).forEach(function(o){
+    if(o!==p&&prodSize(o.nombre)===sz&&parseFloat(o.precio)!==precio){o.precio=precio;c++;}
+  });
+  return c;
+}
+/* Orden de productos: primero por medida (5X5, 6X4, 7X7...), luego por nombre; sin medida al final. */
+function sortProductos(){
+  if(!S.productos)return;
+  function key(p){var sz=prodSize(p.nombre);if(!sz)return[1e9,1e9];var a=sz.split("X");return[parseFloat(a[0]),parseFloat(a[1])];}
+  S.productos.sort(function(a,b){
+    var ka=key(a),kb=key(b);
+    return (ka[0]-kb[0])||(ka[1]-kb[1])||String(a.nombre).localeCompare(String(b.nombre));
+  });
+}
 function prodCatalogHTML(){
   var list=S.productos||[];
   var rows=list.map(function(p){return '<div class="ci"><div><div style="font-weight:800;font-size:13px;text-transform:uppercase">'+safe(p.nombre)+'</div><div class="mo">$'+fmtP(p.precio)+' c/u</div></div><button onclick="editProducto(\''+safe(p.id)+'\')" style="background:rgba(96,165,250,.14);border:none;color:#60a5fa;padding:6px 13px;border-radius:9px;font-size:11px;font-weight:800;cursor:pointer">Editar</button></div>';}).join("");
@@ -2046,7 +2084,7 @@ window.editProducto=function(id){
     onSave:async function(v){
       var nm=String(v.nombre).trim().toUpperCase(),pr=parseFloat(v.precio);
       if(!nm||!(pr>0)){toast("Nombre y precio son obligatorios","#f87171");return false;}
-      p.nombre=nm;p.precio=pr;await sync();toast("Producto actualizado","#22c55e");
+      p.nombre=nm;p.precio=pr;var cn=syncPrecioMedida(p,pr);await sync();toast(cn?("Producto actualizado + "+cn+" de la misma medida"):"Producto actualizado","#22c55e");
     },
     onDelete:async function(){S.productos=(S.productos||[]).filter(function(x){return String(x.id)!==String(id);});await sync();toast("Producto eliminado");}
   });
@@ -2092,6 +2130,30 @@ window.nuevoProductoRapido=function(){
       setTimeout(function(){var el=$("vProd");if(el){el.value=id;onProdChange();}},80);
       toast("Producto creado","#22c55e");
     }
+  });
+};
+/* Editar (nombre/precio) o eliminar el producto por unidad seleccionado, sin salir de Vender */
+window.editarProductoVender=function(){
+  var sel=$("vProd"),id=sel&&sel.value;
+  if(!id){toast("Primero selecciona un producto","#f87171");return;}
+  var p=(S.productos||[]).find(function(x){return String(x.id)===String(id);});
+  if(!p){toast("Producto no encontrado","#f87171");return;}
+  var reselect=function(keep){setTimeout(function(){var el=$("vProd");if(el&&keep){el.value=id;onProdChange();}},80);};
+  openForm({
+    title:"Editar producto",
+    sub:"Cambia el nombre o el precio por unidad",
+    fields:[{id:"nombre",label:"Nombre",value:p.nombre,upper:true},{id:"precio",label:"Precio por unidad ($)",type:"number",step:"any",value:p.precio}],
+    onSave:async function(v){
+      var nm=String(v.nombre).trim().toUpperCase(),pr=parseFloat(v.precio);
+      if(!nm||!(pr>0)){toast("Nombre y precio son obligatorios","#f87171");return false;}
+      p.nombre=nm;p.precio=pr;var cn=syncPrecioMedida(p,pr);
+      await sync();reselect(true);toast(cn?("Producto actualizado + "+cn+" de la misma medida"):"Producto actualizado","#22c55e");
+    },
+    onDelete:async function(){
+      S.productos=(S.productos||[]).filter(function(x){return String(x.id)!==String(id);});
+      await sync();toast("Producto eliminado");
+    },
+    deleteConfirm:"Se eliminara este producto del catalogo. Las ventas ya registradas no se afectan. Continuar?"
   });
 };
 /* ===== PUENTE VENDER <-> PRESUPUESTOS / NOTAS DE ENTREGA ===== */
@@ -2509,7 +2571,6 @@ var CZ_HTML=`<div id="czRoot">
         <div>
           <label style="display:flex; justify-content:space-between; align-items:center;">
             <span>Número Correlativo</span>
-            <span class="correlative-tag" id="tagAutoNum">Inicia 0022</span>
           </label>
           <input type="text" id="quoteNumber" oninput="CZ.render()" placeholder="0022">
         </div>
@@ -3029,13 +3090,49 @@ function applyPrefill() {
   showToast(linkedVentaId ? 'Nota creada desde la venta N.° ' + pf.numero : 'Presupuesto creado desde el carrito');
 }
 
+/* Numeros de presupuestos ya guardados en el historial */
+function numerosPresupuesto() {
+  const set = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.indexOf('gp_doc_') === 0) {
+        const d = JSON.parse(localStorage.getItem(k));
+        if (d && d.type === 'presupuesto') {
+          const n = parseInt(String(d.number || '').replace(/\D/g, ''), 10);
+          if (n > 0) set[n] = true;
+        }
+      }
+    }
+  } catch (e) {}
+  return set;
+}
+function siguientePresupuesto() {
+  let mx = 0;
+  Object.keys(numerosPresupuesto()).forEach(k => { if (+k > mx) mx = +k; });
+  return Math.max(counters.presupuesto || 22, mx + 1);
+}
+/* Si este documento nuevo trae un numero ya usado, lo cambia solo al siguiente libre. */
+function asegurarNumeroLibre() {
+  if (linkedVentaId || currentDocId) return;
+  if (docType !== 'entrega' && docType !== 'presupuesto') return;
+  const num = parseInt(document.getElementById('quoteNumber').value.replace(/\D/g, ''), 10) || 0;
+  const used = docType === 'entrega' ? numerosUsados(null) : numerosPresupuesto();
+  if (!num || used[num]) {
+    const nx = docType === 'entrega' ? siguienteFactura(null) : siguientePresupuesto();
+    document.getElementById('quoteNumber').value = formatNumber(nx);
+    render();
+    showToast('Ese N.° ya estaba usado. Se cambió al ' + formatNumber(nx));
+  }
+}
 function setInitialNumberForCurrentType() {
   /* Nota de Entrega comparte correlativo con Ventas/Recibos (S.facturaCounter),
      para que ambos tipos de documento sigan una misma secuencia sin chocar.
      Presupuesto mantiene su propio correlativo local, sin cambios. */
+  /* Siempre el siguiente numero libre (nunca repite uno ya usado). */
   const currentCount = docType === 'entrega'
-    ? (S.facturaCounter || 1)
-    : (counters[docType] || (docType === 'presupuesto' ? 22 : 1));
+    ? siguienteFactura(currentDocId)
+    : siguientePresupuesto();
   document.getElementById('quoteNumber').value = formatNumber(currentCount);
 }
 
@@ -3442,14 +3539,13 @@ function incrementCurrentCounter() {
     const currentNum = parseInt(rawNum.replace(/\D/g, ''), 10) || S.facturaCounter || 1;
     S.facturaCounter = Math.max(S.facturaCounter || 1, currentNum + 1); /* el correlativo nunca retrocede */
     sync();
-    document.getElementById('quoteNumber').value = formatNumber(S.facturaCounter);
   } else {
     const currentNum = parseInt(rawNum.replace(/\D/g, ''), 10) || counters[docType] || (docType === 'presupuesto' ? 22 : 1);
-    counters[docType] = currentNum + 1;
+    counters[docType] = Math.max(counters[docType] || 22, currentNum + 1);
     appStorage.set('counters', counters);
-    document.getElementById('quoteNumber').value = formatNumber(counters[docType]);
   }
   currentDocId = null;
+  setInitialNumberForCurrentType();
   render();
 }
 
@@ -3555,11 +3651,13 @@ function autoFillClient(name) {
 }
 
 function manualSave() {
+  asegurarNumeroLibre();
   saveCurrentDocumentToHistory();
   showToast('Documento guardado en el historial');
 }
 
 async function downloadImage() {
+  asegurarNumeroLibre();
   showToast('Generando imagen de alta resolución...');
   const layout = document.getElementById('czLayout');
   const wasPreview = layout && layout.classList.contains('show-preview');
@@ -3600,11 +3698,16 @@ async function downloadImage() {
 }
 
 function downloadPDF() {
+  asegurarNumeroLibre();
   saveCurrentDocumentToHistory();
-  incrementCurrentCounter();
   showToast('Abriendo ventana de impresión / Guardar como PDF...');
+  /* El numero cambia al siguiente DESPUES de imprimir, para que el documento salga con su propio numero */
+  let avanzado = false;
+  const avanzar = () => { if (avanzado) return; avanzado = true; incrementCurrentCounter(); };
+  window.addEventListener('afterprint', avanzar, { once: true });
   setTimeout(() => {
     window.print();
+    setTimeout(avanzar, 800);
   }, 300);
 }
 
@@ -3816,6 +3919,7 @@ function showTab(which) {
    Deudas y Reportes sin tener que cargarlo dos veces. */
 async function registerAsSale() {
   try {
+    asegurarNumeroLibre();
     if (linkedVentaId) {
       showToast('Esta nota ya pertenece a una venta registrada. No hace falta registrarla otra vez.');
       return;
