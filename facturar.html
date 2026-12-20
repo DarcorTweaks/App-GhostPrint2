@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GhostPrint · Ventas y recuperación</title>
+<style>
+html,body,iframe{width:100%;height:100%;margin:0;border:0}body{background:#100d14;color:#fafafa;font:16px system-ui}iframe{display:block}#aviso{position:fixed;inset:0 0 auto;background:#30203e;padding:12px}a{color:#fff}
+</style>
+</head>
+<body>
+<iframe id="negocio" title="GhostPrint · Facturación" allow="clipboard-write; web-share; microphone"></iframe>
+<div id="aviso" role="status">Abriendo GhostPrint…</div>
+<script>
+const negocio=document.getElementById("negocio"),aviso=document.getElementById("aviso");
+negocio.addEventListener("load",()=>{
+  try{
+    const app=negocio.contentWindow;
+    if(!app || typeof app.rMore!=="function" || typeof app.normSorted!=="function")throw Error("aplicación no disponible");
+    const modulo=app.document.createElement("script");
+    modulo.src="./ghostprint-recuperacion.js";
+    modulo.onload=()=>{if(typeof app.abrirRecuperacion==="function")aviso.hidden=true;else mostrarError();};
+    modulo.onerror=mostrarError;
+    app.document.body.append(modulo);
+  }catch(error){mostrarError();}
+});
+function mostrarError(){
+  aviso.hidden=false;aviso.textContent="No se pudo cargar la recuperación. ";
+  const link=document.createElement("a");link.href="./index.html";link.textContent="Abrir GhostPrint";aviso.append(link);
+}
+negocio.src="./index.html";
+</script>
+</body>
+</html>
