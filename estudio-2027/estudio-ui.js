@@ -43,7 +43,7 @@
   const compact = ['inicio','ventas','cobrar','more'];
   const compactNames = {inicio:'Inicio',ventas:'Vender',cobrar:'Cobrar',more:'Más',inventario:'Stock',historial:'Facturas'};
   const desktopPages = {Taller:['inicio','ventas','historial','clientes','cotizaciones'],Inventario:['catalogo','inventario'],Finanzas:['cobrar','gastos','reportes'],Administración:['more']};
-  const mark = '<span class="studio-mark" aria-hidden="true">'+icon('layers')+'</span>';
+  const mark = '<img class="gp-brand-icon" src="marca-icono.png" width="42" height="42" alt="GhostPrint">';
   let mobilePages = compact;
   let dashboardPeriod = 'mes';
   const amounts = new Intl.NumberFormat('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -119,10 +119,11 @@
     const summary=resumenPorFecha(ventas,gastos,x=>matches(x)?'r':null).r||resumenVacio();
     const receivable=ventas.reduce((sum,v)=>sum+sDebt(v),0);
     const pending=ventas.filter(v=>sDebt(v)>0.005).length;
-    app.innerHTML='<main class="studio-home"><div class="studio-home-heading"><div><h1>Resumen del taller</h1><p>'+new Intl.DateTimeFormat('es-VE',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'))+'</p></div><div class="studio-home-actions"><button type="button" class="studio-secondary" data-studio-to="cotizaciones">'+icon('cotizaciones')+' Presupuesto</button><button type="button" class="studio-primary" data-studio-to="ventas">'+icon('ventas')+' Nueva venta</button></div></div>'+
+    app.innerHTML='<main class="studio-home"><div class="studio-home-heading"><div><h1>Resumen del taller</h1><p>'+new Intl.DateTimeFormat('es-VE',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'))+'</p></div>'+EstudioTasas.panel()+'<div class="studio-home-actions"><button type="button" class="studio-secondary" data-studio-to="cotizaciones">'+icon('cotizaciones')+' Presupuesto</button><button type="button" class="studio-primary" data-studio-to="ventas">'+icon('ventas')+' Nueva venta</button></div></div>'+
       '<div class="studio-summary-title"><h2>Resumen financiero</h2><label class="studio-period"><span class="studio-sr">Período del resumen financiero</span><select id="studioPeriod">'+[['hoy','Hoy'],['mes','Este mes'],['todo','Todo el historial']].map(([key,label])=>'<option value="'+key+'"'+(dashboardPeriod===key?' selected':'')+'>'+label+'</option>').join('')+'</select></label></div>'+
       '<div class="studio-metrics">'+metric('Facturado',summary.facturado,summary.tickets+' '+(summary.tickets===1?'venta':'ventas')+' · '+currentPeriod,'historial','accent-orange','historial')+metric('Cobrado',summary.cobrado,'Pagos recibidos · '+currentPeriod,'cobros','accent-violet','meses')+metric('Por cobrar',receivable,pending+' '+(pending===1?'factura pendiente':'facturas pendientes')+' en total','clock','accent-amber','cobrar')+'</div>'+
       '<div class="studio-columns"><div class="studio-main-column">'+activity()+recentSales(ventas)+'</div><section class="studio-panel studio-tools"><div class="studio-panel-heading"><h2>Accesos rápidos</h2></div>'+quick('catalogo','Configurar catálogo','Productos, servicios y materiales','layers')+quick('compras','Registrar compra','Entradas de material y proveedores','compras')+quick('gastos','Ver caja y gastos','Disponible, pagos y egresos','gastos')+quick('cotizaciones','Preparar documento','Presupuestos y notas de entrega','printer')+'</section></div></main>';
+    queueMicrotask(EstudioTasas.automatico);
   }
   function toolsMenu(app) {
     let groups=sections.map(section=>{

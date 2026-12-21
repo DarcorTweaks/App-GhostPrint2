@@ -42,17 +42,3 @@
   };
 })();
 window.estudioEmisor=function(){go('cotizaciones');CZ.openSettings();};
-window.estudioTasas=function(){
-  openForm({title:'Tasas de cambio',sub:'Indica cuántos bolívares equivalen a un dólar. Puedes actualizar cada tasa por separado.',fields:[{id:'oficial',label:'Tasa BCV (Bs./USD)',step:'any',type:'number',value:S.tasaBCV||''},{id:'usdt',label:'Referencia USDT (Bs./USDT)',step:'any',type:'number',value:S.tasaBinance||''}],onSave:async valores=>{
-    const cambios={};
-    for(const [k,campo] of [['oficial','tasaBCV'],['usdt','tasaBinance']]){
-      if(!valores[k].trim())continue;
-      const cambio=Number(valores[k]);if(!Number.isFinite(cambio)||cambio<=0){toast('La tasa debe ser mayor que cero.');return false;}
-      cambios[campo]=cambio;
-    }
-    if(!Object.keys(cambios).length){toast('Ingresa al menos una tasa.');return false;}
-    cambios.tasaLastSync=Date.now();
-    await DOC.set(cambios,{merge:true});toast('Tasas guardadas.');
-  }});
-  const form=$('formBody');const b=document.createElement('button');b.className='btn bs';b.textContent='Consultar tasas en línea';b.onclick=()=>{closeForm();syncRates();};form.firstElementChild.append(b);
-};

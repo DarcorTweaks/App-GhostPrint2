@@ -75,3 +75,35 @@
 @media screen and (max-width:380px) {
   .studio-path-parent, .studio-header-status svg { display:none; }
 }
+@media screen {
+  .gp-brand-icon { width:42px; height:42px; display:block; flex:none; object-fit:contain; }
+  .studio-home-heading:has(.gp-rates) { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:18px; align-items:center; }
+  .gp-rates { justify-self:center; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) auto; align-items:center; border:1px solid var(--studio-line); background:var(--studio-white); border-radius:13px; padding:9px 6px; max-width:100%; }
+  .gp-rate { display:flex; align-items:center; gap:7px; min-width:0; padding:2px 9px; }
+  .gp-rate+.gp-rate { border-left:1px solid var(--studio-line); }
+  .gp-coin { display:grid; place-items:center; flex:none; width:25px; height:25px; border-radius:50%; font:750 15px/1 system-ui; }
+  .gp-coin svg { width:17px; height:17px; }
+  .gp-bcv { background:#def3e8; color:#176141; } .gp-binance { background:#fce7a0; color:#684b00; } .gp-euro { background:#e3eafb; color:#254c99; }
+  .gp-quote { display:grid; gap:2px; min-width:0; font-family:var(--studio-font); line-height:1.2; }
+  .gp-rate-name { font-weight:680; font-size:11px; color:var(--studio-muted); }
+  .gp-quote strong { font-size:14px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  .gp-quote small { font-size:10px; color:var(--studio-muted); }
+  .gp-rates-refresh { display:grid; place-items:center; width:32px; min-height:42px; border:0; border-radius:8px; background:transparent; color:var(--studio-violet); cursor:pointer; }
+  .gp-rates-refresh:hover { background:var(--studio-purple-bg); } .gp-rates-refresh svg { width:18px; height:18px; }
+  .gp-rates-refresh:disabled { opacity:.5; cursor:wait; }
+}
+@media screen and (max-width:1420px) {
+  .studio-home-heading:has(.gp-rates) { grid-template-columns:minmax(0,1fr) auto; gap:14px; }
+  .studio-home-heading .gp-rates { grid-column:2; grid-row:1 / span 2; justify-self:end; }
+  .studio-home-heading:has(.gp-rates) .studio-home-actions { grid-column:1; }
+}
+@media screen and (max-width:1060px) {
+  .studio-home-heading:has(.gp-rates) { grid-template-columns:1fr; }
+  .studio-home-heading .gp-rates { grid-column:1; grid-row:auto; justify-self:stretch; }
+}
+@media screen and (max-width:600px) {
+  .gp-brand-icon { width:34px; height:34px; }
+  .gp-rates { padding:8px 4px; } .gp-rate { padding:1px 5px; gap:4px; flex-wrap:wrap; }
+  .gp-coin { width:20px; height:20px; font-size:13px; } .gp-coin svg { width:14px; height:14px; }
+  .gp-quote strong { font-size:13px; } .gp-rates-refresh { width:27px; }
+}

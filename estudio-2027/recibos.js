@@ -118,10 +118,7 @@ window.delUSDT=async function(idx){
   if(u&&confirm("Borrar?")){await db.collection("comprasUSDT").doc(u.id.toString()).delete();await sync();}
 };
 window.cambiarMeta=async function(){var m=prompt("Meta mensual $:",S.metaMensual||0);if(m!==null){S.metaMensual=n(m);await sync();}};
-window.syncRates=async function(){toast("Sincronizando tasas...");try{var results=await Promise.all([fetch("https://ve.dolarapi.com/v1/dolares/oficial").then(function(r){return r.json();}),fetch("https://criptoya.com/api/binancep2p/usdt/ves/1").then(function(r){return r.json();})]);var bcvRes=results[0];var binRes=results[1];if(bcvRes&&bcvRes.promedio)S.tasaBCV=n(bcvRes.promedio);if(binRes&&binRes.ask)S.tasaBinance=n(binRes.ask);S.tasaLastSync=Date.now();await sync();toast("BCV: Bs."+S.tasaBCV.toFixed(2)+" | Binance: Bs."+S.tasaBinance.toFixed(2),"#22c55e");}catch(e){toast("Error al sincronizar","#f87171");}};
-window.cambiarTasa=window.syncRates;
-async function autoSyncRates(){if(!dataLoaded)return; var last=S.tasaLastSync||0;if(Date.now()-last>21600000){await window.syncRates();}}
-window.syncBCV=window.syncRates;
+
 
 // ===== MES NUEVO =====
 
