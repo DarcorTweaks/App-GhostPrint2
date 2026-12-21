@@ -24,7 +24,7 @@ window.notaDesdeVenta=function(id,tipo){
 window.presupuestoDesdeCarrito=function(){
   if(!cart.length){toast("El carrito esta vacio","#f87171");return;}
   var campos=camposVentaDesdeBorrador();
-  window._czPrefill={tipo:"presupuesto",ventaId:null,numero:"",cliente:campos.clienteDatos.name,telefono:campos.clienteDatos.phone,clienteDatos:campos.clienteDatos,ordenCompra:campos.ordenCompra,fecha:saleDraft.fecha||today(),products:itemsToDocProducts(cart,true)};
+  window._czPrefill={tipo:"presupuesto",ventaId:null,requiereTaller:saleDraft.requiereTaller!==false,numero:"",cliente:campos.clienteDatos.name,telefono:campos.clienteDatos.phone,clienteDatos:campos.clienteDatos,ordenCompra:campos.ordenCompra,fecha:saleDraft.fecha||today(),products:itemsToDocProducts(cart,true)};
   go("cotizaciones");
 };
 /* Despues de registrar una venta: opciones directas, sin salir a buscar nada */

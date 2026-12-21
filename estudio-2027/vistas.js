@@ -25,9 +25,9 @@ function rVentas(app){
     '</div>'+
 
     '<div class="c fa fa2">'+
-    '<div class="step"><div class="stepn">2</div><div class="stept">Agregar productos</div></div>'+
+    '<div class="step"><div class="stepn">2</div><div class="stept">Artículos de esta venta</div></div>'+
     '<label class="lbl">Descripcion del trabajo</label><input id="vConc" placeholder="Ej: banner de 3 × 2 m" class="inp" style="text-transform:uppercase">'+
-    '<label class="lbl">Producto por unidad (opcional)</label><div class="product-picker"><select id="vProd" class="inp" style="flex:1;margin-bottom:0" onchange="onProdChange()"><option value="">-- Sin producto por unidad --</option>'+pOpts+'</select><button type="button" class="btn bs bsm" onclick="editarProductoVender()" style="flex-shrink:0;color:#60a5fa">Editar</button><button type="button" class="btn bs bsm" onclick="nuevoProductoRapido()" style="flex-shrink:0">+ Nuevo</button></div>'+
+    '<label class="lbl">Producto por unidad (opcional)</label><div class="product-picker"><select id="vProd" class="inp" style="flex:1;margin-bottom:0" onchange="onProdChange()"><option value="">-- Sin producto por unidad --</option>'+pOpts+'</select><button type="button" class="btn bs bsm" onclick="editarProductoVender()" style="flex-shrink:0;color:#60a5fa">Editar</button><button type="button" class="btn bs bsm" onclick="nuevoProductoRapido()" style="flex-shrink:0">Crear en catálogo</button></div>'+
     '<div id="vUnidWrap" style="display:none"><label class="lbl">Unidades pedidas</label><input id="vUnid" type="number" placeholder="Ej: 500" class="inp" oninput="autoPrice()"><div class="hint" id="vProdHint"></div></div>'+
     '<label class="lbl">Material (opcional)</label><select id="vMat" class="inp" onchange="autoPrice()"><option value="">-- Sin material --</option>'+mOpts+'</select>'+
     '<label class="lbl">Servicio (opcional)</label><select id="vServ" class="inp"><option value="">-- Sin servicio --</option>'+sOpts+'</select>'+
@@ -36,7 +36,7 @@ function rVentas(app){
     '<label class="lbl">Precio total ($)</label>'+
     '<input id="vPrec" type="number" placeholder="0.00" class="inp" style="font-family:Bebas Neue;font-size:36px;text-align:center;padding:16px;color:var(--o)" oninput="updBS()">'+
     '<div id="bsPrev" style="text-align:center;font-family:JetBrains Mono;font-size:12px;color:var(--mt);margin:-4px 0 12px">Bs. 0,00</div>'+
-    '<button class="btn bp" onclick="addItem()">Agregar al carrito</button>'+
+    '<button class="btn bp" onclick="addItem()">Añadir a esta venta</button>'+
     '</div>'+
 
     '<div class="fa fa3"><div class="ps" style="margin-bottom:8px">Carrito ('+cart.length+')</div>'+cCartHTML+'</div>'+
@@ -46,7 +46,8 @@ function rVentas(app){
     (isFullAccess()?'<button class="btn bs fa" style="margin-bottom:12px" onclick="presupuestoDesdeCarrito()">Generar presupuesto de este carrito</button>':'')+
     '<div class="c fa fa1">'+
     '<div class="step"><div class="stepn">3</div><div class="stept">Cobro</div></div>'+
-    '<label class="lbl">Metodo de pago</label><select id="vMetodo" class="inp" onchange="saleDraft.metodo=this.value">'+
+    '<label class="gp-send-work"><input type="checkbox" id="vTaller" '+(saleDraft.requiereTaller!==false?'checked':'')+' onchange="saleDraft.requiereTaller=this.checked"> Crear pedido de producción</label>'+
+    '<label class="lbl">Método de pago</label><select id="vMetodo" class="inp" onchange="saleDraft.metodo=this.value">'+
     ["EFECTIVO","PAGO MOVIL","ZELLE","TRANSFERENCIA","BINANCE"].map(function(m){return '<option value="'+m+'"'+(saleDraft.metodo===m?" selected":"")+'>'+(m==="BINANCE"?"Binance/USDT":m.charAt(0)+m.slice(1).toLowerCase())+'</option>';}).join("")+
     '</select>'+
     '<label class="lbl">Estado del pago</label>'+

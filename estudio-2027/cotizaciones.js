@@ -34,6 +34,7 @@ var CZ_HTML=`<div id="czRoot">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
       Imprimir / PDF
     </button>
+    <label class="gp-send-work" id="gpDocTallerLabel"><input type="checkbox" id="gpDocTaller" checked> Crear pedido al registrar la venta</label>
     <button class="btn-primary" id="btnRegisterSale" onclick="CZ.registerAsSale()" style="background:linear-gradient(135deg,#10B981 0%,#059669 100%);box-shadow:0 4px 15px rgba(16,185,129,.35);">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>
       Registrar como Venta
@@ -536,6 +537,7 @@ let clientProfileName = '';
 function updateDocumentControls() {
   document.getElementById('quoteNumber').readOnly = !!(linkedVentaId || currentDocId);
   document.getElementById('btnRegisterSale').style.display = linkedVentaId ? 'none' : '';
+  document.getElementById('gpDocTallerLabel').style.display = linkedVentaId ? 'none' : '';
   document.getElementById('btnTypeQuote').disabled = !!currentDocId && docType !== 'presupuesto';
   document.getElementById('btnTypeDelivery').disabled = !!currentDocId && docType !== 'entrega';
 }
@@ -632,6 +634,7 @@ function applyPrefill() {
     }
   }
   setDocType(type);
+  document.getElementById("gpDocTaller").checked = pf.requiereTaller !== false;
   fillClient(pf.clienteDatos || {name: pf.cliente, phone: pf.telefono});
   document.getElementById('quoteDate').value = pf.fecha || today();
   if (pf.numero) document.getElementById('quoteNumber').value = pf.numero;
@@ -1062,6 +1065,7 @@ window.addEventListener('resize', function() {
 /* ================= ACTIONS ================= */
 function newQuote(isInit = false) {
   if (docBusy && !isInit) return;
+  document.getElementById('gpDocTaller').checked = true;
   currentDocId = null;
   linkedVentaId = null;
   clientProfileName = '';
@@ -1123,6 +1127,7 @@ function documentRecord() {
     number: number,
     date: date,
     ventaId: linkedVentaId,
+    requiereTaller: document.getElementById("gpDocTaller").checked,
     client: formClient(),
     reference: document.getElementById('quoteReference').value.trim(),
     referenceAuto: document.getElementById('quoteReference').dataset.automatica === 'si',
@@ -1427,6 +1432,7 @@ function loadDocument(key, fromSale) {
   currentDocId = null;
   setDocType(doc.type || 'presupuesto');
   currentDocId = key;
+  document.getElementById("gpDocTaller").checked = doc.requiereTaller !== false;
   const prior = !doc.ventaId && historicalSale(doc);
   linkedVentaId = doc.ventaId || (fromSale && fromSale.ventaId) || (prior && prior.id) || null;
   updateDocumentControls();
@@ -1526,6 +1532,7 @@ function registerAsSale() {
     const venta = {
       id: Date.now(),
       fecha: doc.date,
+      requiereTaller: doc.requiereTaller,
       cliente: clientNameVal.toUpperCase(),
       clienteDatos: doc.client,
       whatsapp: doc.client.phone,

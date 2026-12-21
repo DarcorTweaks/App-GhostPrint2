@@ -85,7 +85,7 @@ window.saveVenta=async function(conNota){
   if(falt.length){var lst=falt.map(function(i){return i.mat_key+": stock "+n(S.inventario[i.mat_key].stock).toFixed(1)+", necesitas "+n(i.c).toFixed(1);}).join("\n");if(!confirm("Stock insuficiente:\n\n"+lst+"\n\nRegistrar igual?"))return;}
   var hAb=abono>0?[{fecha:fecha,monto:abono,nota:"Abono inicial"}]:[];
   var newV={id:Date.now(),cliente:cli,vendedor:user.nombre,total:tot,abono:abono,historialAbonos:hAb,fecha:fecha,items:cart.slice(),metodoPago:metodo,whatsapp:wha};
-  Object.assign(newV,camposVentaDesdeBorrador());
+  Object.assign(newV,camposVentaDesdeBorrador(),{requiereTaller:saleDraft.requiereTaller!==false});
   guardandoVenta=true;
   try {newV=await commitVentaNumerada(newV);}
   catch(error){toast("No se pudo registrar la venta: "+error.message,"#f87171");return;}
@@ -152,7 +152,7 @@ function abrirCobro(id,completo){
 }
 window.liquidar=function(id){abrirCobro(id,true);};
 window.abonar=function(id){abrirCobro(id,false);};
-window.delAbono=async function(vId,idx){var v=S.ventas.find(function(x){return x.id===vId;});if(!v||!v.historialAbonos)return;var m=v.historialAbonos[idx].monto;if(confirm("Eliminar pago de $"+money(m)+"?")){v.historialAbonos.splice(idx,1);v.abono=Math.max(n(v.abono)-m,0);await db.collection("ventas").doc(v.id.toString()).set(v);await sync();toast("Pago eliminado");}};
+window.delAbono=async function(vId,idx){var v=S.ventas.find(function(x){return x.id===vId;});if(!v||!v.historialAbonos)return;var m=v.historialAbonos[idx].monto;if(confirm("Eliminar pago de $"+money(m)+"?")){v.historialAbonos.splice(idx,1);v.abono=Math.max(n(v.abono)-m,0);await db.collection("ventas").doc(v.id.toString()).update({abono:v.abono,historialAbonos:v.historialAbonos});await sync();toast("Pago eliminado");}};
 window.editV=function(id){
   var v=S.ventas.find(function(x){return x.id===id;});if(!v)return;
   var c=datosVentaParaNota(v);
@@ -179,7 +179,7 @@ window.editV=function(id){
       v.metodoPago=vals.metodo;
       v.total=n(vals.total);
       v.abono=Math.min(n(vals.abono),v.total);
-      await db.collection("ventas").doc(v.id.toString()).set(v);await sync();toast("Venta actualizada","#22c55e");
+      await db.collection("ventas").doc(v.id.toString()).update({cliente:v.cliente,whatsapp:v.whatsapp,clienteDatos:v.clienteDatos,ordenCompra:v.ordenCompra,fecha:v.fecha,metodoPago:v.metodoPago,total:v.total,abono:v.abono});await sync();toast("Venta actualizada","#22c55e");
     },
     onDelete:async function(){
       (v.items||[]).forEach(function(item){if(item.mat_key&&item.mat_key.trim()!==""&&S.inventario[item.mat_key]){S.inventario[item.mat_key].stock=n(S.inventario[item.mat_key].stock)+n(item.c);}});

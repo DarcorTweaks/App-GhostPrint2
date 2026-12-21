@@ -3,6 +3,7 @@
   'use strict';
 
   const paths = {
+    produccion:'<rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="M9 4v16M15 4v16M5 8h2m4 0h2m4 0h2"/>',
     inicio:'<path d="M3 10.5 12 3l9 7.5V21h-6v-7H9v7H3z"/>',
     ventas:'<path d="M12 4v16M4 12h16"/>',
     historial:'<path d="M5 3h14v18l-3-2-4 2-4-2-3 2zM8 8h8M8 12h6"/>',
@@ -34,15 +35,15 @@
     return '<svg class="studio-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(paths[name]||paths.layers)+'</svg>';
   }
   const sections = [
-    {label:'Taller', pages:[['inicio','Resumen'],['ventas','Nueva venta'],['historial','Facturas'],['clientes','Clientes'],['cotizaciones','Presupuestos y entregas']]},
+    {label:'Taller', pages:[['inicio','Resumen'],['ventas','Nueva venta'],['produccion','Producción'],['historial','Facturas'],['clientes','Clientes'],['cotizaciones','Presupuestos y entregas']]},
     {label:'Inventario', pages:[['catalogo','Catálogo'],['inventario','Existencias'],['compras','Compras'],['cuadre','Cuadre de stock']]},
     {label:'Finanzas', pages:[['cobrar','Por cobrar'],['gastos','Caja y gastos'],['reportes','Reportes'],['meses','Detalle por mes'],['usdt','Billetera USDT']]},
     {label:'Administración', pages:[['empleados','Equipo'],['vendedores','Ventas por persona'],['more','Herramientas']]}
   ];
   const pageNames = Object.fromEntries(sections.flatMap(g=>g.pages));
-  const compact = ['inicio','ventas','cobrar','more'];
-  const compactNames = {inicio:'Inicio',ventas:'Vender',cobrar:'Cobrar',more:'Más',inventario:'Stock',historial:'Facturas'};
-  const desktopPages = {Taller:['inicio','ventas','historial','clientes','cotizaciones'],Inventario:['catalogo','inventario'],Finanzas:['cobrar','gastos','reportes'],Administración:['more']};
+  const compact = ['inicio','ventas','produccion','cobrar','more'];
+  const compactNames = {inicio:'Inicio',ventas:'Vender',produccion:'Taller',cobrar:'Cobrar',more:'Más',inventario:'Stock',historial:'Facturas'};
+  const desktopPages = {Taller:['inicio','ventas','produccion','historial','clientes','cotizaciones'],Inventario:['catalogo','inventario'],Finanzas:['cobrar','gastos','reportes'],Administración:['more']};
   const mark = '<img class="gp-brand-icon" src="marca-icono.png" width="42" height="42" alt="GhostPrint">';
   let mobilePages = compact;
   let dashboardPeriod = 'mes';
@@ -65,7 +66,7 @@
   }
   function drawNav() {
     const nav=document.getElementById('nav');
-    mobilePages=isFullAccess()?compact:['ventas','historial','inventario','more'];
+    mobilePages=isFullAccess()?compact:['ventas','produccion','historial','inventario','more'];
     document.body.dataset.view=view;
     document.getElementById('app').dataset.view=view;
     nav.setAttribute('aria-label','Navegación principal');

@@ -198,6 +198,7 @@ async function emitirDocumento(venta,opciones){
           existente=(await tx.get(ventaRef)).data();
         }
         newV=Object.assign({},venta,{id:ventaId,numeroFactura:numeroTexto});
+        if(venta.requiereTaller!==false)newV.produccion=nuevoPedidoProduccion();
         if(newV.ordenCompra==null)newV.ordenCompra="OC-"+numeroTexto;
         if(newV.origenDocumento&&entrega)newV.origenDocumento=Object.assign({},newV.origenDocumento,{numero:numeroTexto});
         (newV.items||[]).forEach(function(item){
@@ -269,7 +270,7 @@ function ventaCOGS(v){return (v.items||[]).reduce(function(a,it){return a+itemCo
 
 // ===== PERMISOS =====
 var VIEWS_ADMIN=["inicio","ventas","historial","cobrar","meses","inventario","compras","gastos","cuadre","reportes","catalogo","usdt","empleados","vendedores","cotizaciones","more"];
-var VIEWS_LIMITADO=["ventas","historial","inventario","more"];
+var VIEWS_LIMITADO=["ventas","historial","inventario","produccion","more"];
 function isFullAccess(){return user.rol==="MAESTRO"||user.rol==="COMPLETO";}
 function canAccess(v){return isFullAccess()?true:VIEWS_LIMITADO.indexOf(v)>-1;}
 
@@ -312,7 +313,7 @@ window.render=function(){
   
   if(!unlocked){app.textContent="Abriendo el estudio…";return;}
   document.querySelectorAll(".nb").forEach(function(b){b.classList.toggle("on",b.id==="n-"+view);});
-  var views={inicio:rInicio,ventas:rVentas,historial:rHistorial,cobrar:rCobrar,meses:rMeses,inventario:rInventario,compras:rCompras,gastos:rGastos,cuadre:rCuadre,reportes:rReportes,catalogo:rCatalogo,usdt:rUSDT,empleados:rEmpleados,vendedores:rVendedores,cotizaciones:rCotizaciones,clientes:rClientes,more:rMore};
+  var views={inicio:rInicio,ventas:rVentas,historial:rHistorial,cobrar:rCobrar,meses:rMeses,inventario:rInventario,compras:rCompras,gastos:rGastos,cuadre:rCuadre,reportes:rReportes,catalogo:rCatalogo,usdt:rUSDT,empleados:rEmpleados,vendedores:rVendedores,cotizaciones:rCotizaciones,clientes:rClientes,produccion:rProduccion,more:rMore};
   (views[canAccess(view)?view:"ventas"]||rMore)(app);
 };
 
