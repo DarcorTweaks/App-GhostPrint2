@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>GhostPrint Estudio 2027</title>
+<meta name="theme-color" content="#f27932">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script defer src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="estudio.css">
+<link rel="stylesheet" href="portada.css">
+<link rel="icon" href="marca-icono.png">
+</head>
+<body>
+<div class="tst" role="status" aria-live="polite" id="tst"></div>
+<header id="hdr">
+  <div style="display:flex;align-items:center;gap:11px">
+    <img class="logo-img" id="hdrLogo" alt="Ghost Print">
+    <div><div class="hb">Ghost Print</div><div class="hs">Studio Pro</div></div>
+  </div>
+  <div style="display:flex;align-items:center;gap:9px">
+    <span class="ub" id="ubadge">ADMIN</span>
+    <div class="dot"></div>
+  </div>
+</header>
+<div id="app"></div>
+<nav id="nav"></nav>
+
+<button id="voiceFab" onclick="voiceListen()" title="Crear por voz" style="display:none;position:fixed;right:16px;bottom:78px;width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#9B5DE5 0%,#F97316 100%);border:none;box-shadow:0 6px 20px rgba(155,93,229,.45);z-index:900;display:flex;align-items:center;justify-content:center;cursor:pointer;">
+  <svg id="voiceFabIcon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+</button>
+<div id="voiceOverlay" style="display:none;position:fixed;inset:0;background:rgba(8,4,16,.88);z-index:1200;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:24px;">
+  <div id="voicePulse" style="width:90px;height:90px;border-radius:50%;background:radial-gradient(circle,rgba(155,93,229,.55),transparent 70%);display:flex;align-items:center;justify-content:center;margin-bottom:18px;animation:voicePulse 1.2s infinite ease-in-out;">
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+  </div>
+  <div style="color:#fff;font-weight:700;font-size:15px;margin-bottom:6px" id="voiceStatus">Escuchando...</div>
+  <div style="color:rgba(255,255,255,.6);font-size:12.5px;max-width:280px;margin-bottom:18px">Di algo como: "crea una venta de 20 dólares para un cliente", "registra un gasto de 15 en gasolina", "nuevo presupuesto para Promar"</div>
+  <div id="voiceTranscript" style="color:#C084FC;font-size:13px;min-height:18px;margin-bottom:18px;"></div>
+  <button onclick="voiceCancel()" style="background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.2);padding:10px 22px;border-radius:20px;font-size:13px;cursor:pointer;">Cancelar</button>
+</div>
+<style>@keyframes voicePulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.12);opacity:.75}}</style>
+
+<div class="ov" id="recModal">
+  <div class="ob">
+    <div id="recContent"></div>
+    <div style="padding:16px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px">
+      <button class="btn bs bsm" onclick="closeRec()">Cerrar</button>
+      <button class="btn bp bsm" onclick="shareWA()">WhatsApp</button>
+      <button class="btn bo bsm" onclick="shareImg()">Imagen</button>
+    </div>
+  </div>
+</div>
+
+<div class="ov" id="formModal">
+  <div class="ob" id="formBody"></div>
+</div>
+
+<script src="estudio-datos.js"></script>
+<script src="operacion.js"></script>
+<script src="vistas.js"></script>
+<script src="movimientos.js"></script>
+<script src="recibos.js"></script>
+<script src="cotizaciones.js"></script>
+<script src="voz.js"></script>
+<script src="estudio-clientes.js"></script>
+<script src="estudio-cuentas.js"></script>
+<script src="estudio-inventario.js"></script>
+<script src="estudio-documentos.js"></script>
+<script src="estudio-ui.js"></script>
+</body>
+</html>
