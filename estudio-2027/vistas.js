@@ -33,7 +33,7 @@ function rVentas(app){
     '<label class="lbl">Servicio (opcional)</label><select id="vServ" class="inp"><option value="">-- Sin servicio --</option>'+sOpts+'</select>'+
     '<div class="g2"><div id="vTipoWrap"><label class="lbl">Precio</label><select id="vTipo" class="inp" onchange="autoPrice()"><option value="DETAL">Detal</option><option value="MAYOR">Mayor</option><option value="LIBRE">Libre</option></select></div>'+
     '<div><label class="lbl" id="vCantLbl">Cantidad</label><input id="vCant" type="number" placeholder="1" class="inp" oninput="autoPrice()" value="1"></div></div>'+
-    '<label class="lbl">Precio total ($)</label>'+
+    '<label class="lbl">Precio base del trabajo ($), antes de acabados por tiempo</label>'+
     '<input id="vPrec" type="number" placeholder="0.00" class="inp" style="font-family:Bebas Neue;font-size:36px;text-align:center;padding:16px;color:var(--o)" oninput="updBS()">'+
     '<div id="bsPrev" style="text-align:center;font-family:JetBrains Mono;font-size:12px;color:var(--mt);margin:-4px 0 12px">Bs. 0,00</div>'+
     '<button class="btn bp" onclick="addItem()">Añadir a esta venta</button>'+

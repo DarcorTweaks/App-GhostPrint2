@@ -7,6 +7,7 @@ function itemsToDocProducts(items,conMaterial){
     var p={desc:String(it.concepto||it.m||"TRABAJO").trim(),qty:qty,price:price};
     if(u>0)p.cat=true;
     if(it.codigo)p.codigo=it.codigo;
+    if(conMaterial&&it.tinta)p.tintaPorUnidad={clave:it.tinta.clave,ml:it.tinta.ml/qty};
     if(conMaterial&&it.mat_key){p.mat=it.mat_key;p.matQty=n(it.c);}
     return p;
   });

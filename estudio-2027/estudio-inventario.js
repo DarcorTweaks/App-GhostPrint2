@@ -58,7 +58,7 @@
       if(material && !Object.hasOwn(meta.inventario||{}, material)) throw Error("El material seleccionado ya no está en el catálogo.");
       const consumo=material ? numero(form.consumo,"el consumo de material por unidad",true) : 0;
       id=original ? original.clave : idNuevo;
-      const nuevo={...(meta.productos||[]).find(p=>String(p.id)===id), id, nombre, precio, codigo, materialBase:material, consumo};
+      const nuevo={...(meta.productos||[]).find(p=>String(p.id)===id), id, nombre, precio, codigo, materialBase:material, consumo,usoTinta:form.usoTinta||"auto"};
       cambios.productos=original ? meta.productos.map(p=>String(p.id)===id ? nuevo : p) : [...(meta.productos||[]),nuevo];
     } else if(tipo==="servicio") {
       const precio=numero(form.precio,"la tarifa del servicio");
@@ -93,7 +93,7 @@
     const fields=[campo("nombre","Nombre",obj.nombre || "")];
     if(!obj.codigo) fields.push(campo("codigo","Código propio (opcional)"));
     if(tipo==="producto"){
-      fields.push(monto("precio","Precio de venta por unidad (USD)",obj.precio));
+      fields.push(monto("precio","Precio base por unidad (USD)",obj.precio),campo("usoTinta","Impresión",obj.usoTinta||"auto",{type:"select",options:[{v:"auto",t:"Según descripción o servicio"},{v:"si",t:"Siempre con impresión"},{v:"no",t:"Sin impresión por defecto"}]}));
       const opciones=filas(S).filter(f=>f.tipo==="material").map(f=>({v:f.clave,t:rotulo(f.codigo,f.nombre)}));
       if(opciones.length) fields.push(campo("material","Material que consume (opcional)",obj.materialBase,{type:"select",options:[{v:"",t:"Sin consumo automático"},...opciones]}),monto("consumo","Consumo de material por unidad",obj.consumo||1));
     } else if(tipo==="servicio") {
@@ -216,10 +216,77 @@
       opt.textContent=tipo==="material" ? label+" · "+f.stock+" "+(f.unidad||"ud") : tipo==="producto" ? label+" · "+monedas.format(f.precio)+"/ud" : label;
     }
   }
+  function ajustesTinta(){
+    const a=S.tallerImpresion||{};
+    return {clave:a.clave||'', corte:n(a.corte),lamina:n(a.lamina),aviso:a.aviso??500};
+  }
+  function configurarTinta(){
+    const a=ajustesTinta();
+    const opciones=Object.entries(S.inventario||{}).filter(([,m])=>m.unidad==='ml').map(([v,m])=>({v,t:m.nombre||v}));
+    if(!opciones.length){toast('Primero crea Tinta CMYK en Catálogo → Materiales, con unidad ml y tu existencia real.');return;}
+    openForm({title:'Tinta y tarifas del taller',sub:'Un kit completo equivale a 4.000 ml. Las tarifas por hora se aplican al tiempo de cada trabajo.',fields:[
+      {id:'clave',label:'Inventario de tinta (ml)',type:'select',value:a.clave,options:opciones},
+      ...[['corte','Corte por hora (USD)'],['lamina','Mano de obra de laminado por hora (USD)'],['aviso','Avisar al llegar a (ml)']].map(([id,label])=>({id,label,type:'number',step:'any',value:a[id]}))],
+      onSave:async v=>{const conf={clave:v.clave};for(const k of ['corte','lamina','aviso']){conf[k]=Number(v[k]);if(!Number.isFinite(conf[k])||conf[k]<0){toast('Revisa las tarifas y el nivel de aviso.');return false;}}
+        try{await DOC.set({tallerImpresion:conf},{mergeFields:['tallerImpresion']});S.tallerImpresion=conf;actualizarTrabajo();toast('Configuración guardada.');}catch(e){toast(e.message);return false;}}
+    });
+  }
+  const esenciales=['Diseño','Impresión','Corte','Laminado'];
+  function desglosarServicio(nombre){
+    const partes=String(nombre||'').trim().split(/\s*(?:\+|,|\s+y\s+)\s*/i).filter(Boolean);
+    return partes.map(x=>esenciales.find(k=>normal(x)===normal(k))||x);
+  }
+  function elegidos(){return Array.from(document.querySelectorAll('#serviciosTrabajo input:checked'),el=>el.value);}
+  function opcionesTrabajo(){
+    const sel=$('vServ'),rotulo=sel.previousElementSibling;
+    const fs=document.createElement('fieldset');fs.id='serviciosTrabajo';fs.className='gp-servicios';
+    fs.innerHTML='<legend>Servicios del trabajo</legend><small>Marca todos los que lleva este artículo.</small><div></div>';
+    const disponibles=new Map();for(const x of [...esenciales,...(S.servicios||[]).flatMap(desglosarServicio)])disponibles.set(normal(x),x);
+    for(const x of disponibles.values()){
+      const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=x;l.append(c,document.createTextNode(x));fs.lastElementChild.append(l);
+      if(!Array.from(sel.options).some(o=>o.value===x))sel.add(new Option(x,x));
+    }
+    sel.hidden=true;sel.style.display='none';rotulo.hidden=true;rotulo.style.display='none';sel.after(fs);
+    fs.onchange=()=>{const lista=elegidos();sel.value=lista[0]||'';ajustarAcabados();autoPrice();actualizarTrabajo();};
+    sel.addEventListener('change',()=>{const lista=desglosarServicio(sel.value).map(normal);fs.querySelectorAll('input').forEach(el=>el.checked=lista.includes(normal(el.value)));ajustarAcabados();});
+  }
+  function ajustarAcabados(){
+    const lista=elegidos().map(normal);
+    for(const [id,clave] of [['gpCorte','CORTE'],['gpLamina','LAMINADO']]){
+      const el=$(id);el.disabled=!lista.includes(clave);el.parentElement.hidden=el.disabled;if(el.disabled)el.value='';
+    }
+  }
+  function trabajoVenta(){
+    const p=buscar(S,'producto',$('vProd').value), mat=S.inventario?.[$('vMat').value];
+    const lista=elegidos().map(normal),nombre=normal(p?.nombre||'');
+    const imp=$('gpImprime').value;
+    const imprimir=imp==='si'||(imp==='auto' && (lista.length ? lista.includes('IMPRESION') : (p?.usoTinta==='si'||(p?.usoTinta!=='no' && !/SIN (?:IMPRES|IMPRIM)/.test(nombre) && /IMPRES|IMPRIM|STICKER|CALCOMAN/.test(nombre)))));
+    const metros=$('gpMetros').value!==''?Number($('gpMetros').value):mat?.unidad==='m'?Number($('vCant').value):0;
+    const minutosC=Number($('gpCorte').value),minutosL=Number($('gpLamina').value),a=ajustesTinta();
+    const corte=Math.round(minutosC*a.corte/60*100)/100,lamina=Math.round(minutosL*a.lamina/60*100)/100;
+    return {imprimir,metros,ml:Math.round(metros*10*1000)/1000,minutosC,minutosL,corte,lamina,a};
+  }
+  function actualizarTrabajo(){
+    if(!$('gpImprime'))return;
+    const t=trabajoVenta(),m=S.inventario?.[t.a.clave];
+    $('gpInfo').textContent=(t.imprimir?'Impresión · '+(t.ml>0?t.ml+' ml estimados':'indica los metros lineales impresos'):'Sin consumo de tinta')+
+      ' · Corte $'+money(t.corte)+' · Laminado $'+money(t.lamina)+' · Total $'+money(n($('vPrec').value)+t.corte+t.lamina)+
+      (m?' · Tinta disponible: '+money(m.stock)+' ml'+(m.stock-(t.imprimir?t.ml:0)<=t.a.aviso?' · Reponer tinta':''):'');
+  }
+  function panelTrabajo(){
+    const panel=document.createElement('section');panel.className='c';
+    panel.innerHTML='<strong>Impresión y acabados</strong><label class="lbl">Consumo de tinta<select class="inp" id="gpImprime"><option value="auto">Según producto o servicio</option><option value="si">Con impresión</option><option value="no">Sin impresión</option></select></label><label class="lbl">Metros lineales impresos<input type="number" class="inp" min="0" step="any" id="gpMetros" placeholder="Automático si el material se mide en m"></label><div class="g2"><label class="lbl">Corte (min)<input class="inp" id="gpCorte" type="number" min="0" step="any" placeholder="0"></label><label class="lbl">Laminado (min)<input class="inp" id="gpLamina" type="number" min="0" step="any" placeholder="0"></label></div><p id="gpInfo" aria-live="polite"></p><button class="btn bs bsm" type="button">Configurar tinta y tarifas</button>';
+    $('bsPrev').after(panel);panel.querySelector('button').onclick=configurarTinta;
+    panel.oninput=e=>{if(['gpCorte','gpLamina'].includes(e.target.id)&&!$('vProd').value&&!$('vMat').value&&$('vTipo').value!=='LIBRE')autoPrice();actualizarTrabajo();};
+    for(const id of ['vProd','vServ','vMat','vCant','vUnid','vPrec','vTipo'])$(id)?.addEventListener('input',()=>queueMicrotask(actualizarTrabajo));
+    actualizarTrabajo();
+  }
+
   window.rVentas=function(app){
     baseVenta(app);
     selectRows("vProd","producto");selectRows("vMat","material");selectRows("vServ","servicio");
-    if($("vServ"))$("vServ").addEventListener("change",()=>autoPrice());
+    opcionesTrabajo();panelTrabajo();ajustarAcabados();
+    if($("vServ"))$("vServ").addEventListener("change",()=>{autoPrice();actualizarTrabajo();});
     if($("vUnid"))$("vUnid").addEventListener("input",()=>{
       const p=buscar(S,"producto",$("vProd").value);
       if(p?.materialBase && $("vMat").value===p.materialBase) $("vCant").value=Number((Number($("vUnid").value)*p.consumo).toFixed(6))||"";
@@ -238,7 +305,10 @@
   window.autoPrice=function(){
     const serv=$("vServ")?.value,prod=$("vProd")?.value,mat=$("vMat")?.value;
     if(serv && !prod && !mat && $("vTipo")?.value!=="LIBRE"){
-      const tarifa=n(S.servicioFichas?.[serv]?.precio);
+      const tarifa=elegidos().reduce((acc,nombre)=>{
+        if((normal(nombre)==="CORTE"&&n($("gpCorte")?.value)>0)||(normal(nombre)==="LAMINADO"&&n($("gpLamina")?.value)>0))return acc;
+        const key=Object.keys(S.servicioFichas||{}).find(k=>normal(k)===normal(nombre));return acc+n(S.servicioFichas?.[key]?.precio);
+      },0);
       $("vPrec").value=tarifa>0 ? (n($("vCant").value)*tarifa).toFixed(2) : "";
       updBS();return;
     }
@@ -248,15 +318,35 @@
     const prod=$("vProd")?.value,mat=$("vMat")?.value,serv=$("vServ")?.value;
     const qty = prod ? Number($("vUnid")?.value) : Number($("vCant")?.value);
     const total=Number($("vPrec")?.value);
-    if(!Number.isFinite(total)||total<=0 || !Number.isFinite(qty)||qty<=0 || (prod && !Number.isSafeInteger(qty))){toast("Revisa la cantidad y el precio total. Los productos por unidad llevan cantidades enteras.");return;}
+    const servicios=elegidos(),trabajo=trabajoVenta();
+    if(!Number.isFinite(total)||total<0||!(total+trabajo.corte+trabajo.lamina>0) || !Number.isFinite(qty)||qty<=0 || (prod && !Number.isSafeInteger(qty))){toast("Revisa la cantidad y el precio total. Los productos por unidad llevan cantidades enteras.");return;}
     const f=prod ? buscar(S,"producto",prod) : serv ? buscar(S,"servicio",serv) : mat ? buscar(S,"material",mat) : null;
     const concepto=$("vConc");
     if(f && concepto && !concepto.value.trim())concepto.value=f.nombre;
+    const t=trabajoVenta(),clave=t.a.clave;
+    if(t.imprimir && (!(t.ml>0)||!Number.isFinite(t.ml)||S.inventario?.[clave]?.unidad!=="ml"||clave===mat)){toast("Para imprimir, configura la tinta en ml e indica los metros lineales del trabajo.");return;}
+    if([t.minutosC,t.minutosL,t.corte,t.lamina].some(x=>!Number.isFinite(x)||x<0)||(t.minutosC&&!t.a.corte)||(t.minutosL&&!t.a.lamina)){toast("Configura una tarifa positiva para cada acabado seleccionado y revisa los minutos.");return;}
     const antes=cart.length;
+    $('vPrec').value=(total+t.corte+t.lamina).toFixed(2);
     baseAdd();
+    if(cart.length===antes && $('vPrec'))$('vPrec').value=String(total);
+    if(cart.length>antes){
+      const it=cart[antes];
+      if(servicios.length){
+        it.servicios=servicios.slice();
+        const faltan=servicios.filter(x=>!normal(it.concepto).split(/\s*\+\s*/).includes(normal(x)));
+        if(faltan.length)it.concepto+=' + '+faltan.join(' + ');
+      }
+      if(t.imprimir)it.tinta={clave,ml:t.ml};
+      if(t.corte||t.lamina){
+        it.acabados={corte:t.corte,laminado:t.lamina,minutosCorte:t.minutosC,minutosLaminado:t.minutosL,base:total};
+        if(it.u)it.pu=it.p/it.u;
+      }
+    }
     if(cart.length>antes && f){
       const item=cart[cart.length-1];item.codigo=f.codigo||"";
       if(f.tipo==="material" || f.tipo==="servicio") item.m=f.nombre;
     }
+    if(cart.length>antes)render();
   };
 })();

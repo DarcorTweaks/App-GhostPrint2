@@ -1551,6 +1551,7 @@ function registerAsSale() {
         const porUnidad = conMat || p.cat;
         const it = { concepto: p.desc.toUpperCase(), m: p.desc.toUpperCase(), p: q * pr, c: conMat ? mq : q, t: porUnidad ? 'UNIDAD' : 'LIBRE', mat_key: conMat ? p.mat : '' };
         if (porUnidad) { it.u = q; it.pu = pr; }
+        if(p.tintaPorUnidad)it.tinta={clave:p.tintaPorUnidad.clave,ml:Math.round(p.tintaPorUnidad.ml*q*1000)/1000};
         if(p.codigo) it.codigo=p.codigo;
         return it;
       }),

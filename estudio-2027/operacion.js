@@ -74,7 +74,7 @@ window.closeForm=function(){$("formModal").classList.remove("open");};
 function norm(d){
   var emp=(d&&d.empleados)?d.empleados:DEFAULT_EMP.slice();
   emp=emp.map(function(e){if(!e.nivel)e.nivel="LIMITADO";return e;});
-  return{ventas:d&&d.ventas?d.ventas:S.ventas||[],inventario:d&&d.inventario?d.inventario:{},compras:d&&d.compras?d.compras:S.compras||[],gastos:d&&d.gastos?d.gastos:S.gastos||[],comprasUSDT:d&&d.comprasUSDT?d.comprasUSDT:S.comprasUSDT||[],servicios:d&&d.servicios?d.servicios:[],servicioFichas:d&&d.servicioFichas||{},metaMensual:d&&d.metaMensual?d.metaMensual:0,tasaBCV:d&&d.tasaBCV?d.tasaBCV:0,tasaBinance:d&&d.tasaBinance?d.tasaBinance:0,tasaEuro:d&&d.tasaEuro||0,tasasDetalle:d&&d.tasasDetalle||{},tasaLastSync:d&&d.tasaLastSync?d.tasaLastSync:null,empleados:emp,inicioPeriodo:d&&d.inicioPeriodo?d.inicioPeriodo:null,saldoInicial:d&&d.saldoInicial?parseFloat(d.saldoInicial)||0:0,productos:d&&d.productos?d.productos:SEED_PROD.map(function(p){return Object.assign({},p);}),facturaCounter:d&&d.facturaCounter?d.facturaCounter:1,fondoReset:!!(d&&d.fondoReset)};
+  return{tallerImpresion:d?.tallerImpresion||{},ventas:d&&d.ventas?d.ventas:S.ventas||[],inventario:d&&d.inventario?d.inventario:{},compras:d&&d.compras?d.compras:S.compras||[],gastos:d&&d.gastos?d.gastos:S.gastos||[],comprasUSDT:d&&d.comprasUSDT?d.comprasUSDT:S.comprasUSDT||[],servicios:d&&d.servicios?d.servicios:[],servicioFichas:d&&d.servicioFichas||{},metaMensual:d&&d.metaMensual?d.metaMensual:0,tasaBCV:d&&d.tasaBCV?d.tasaBCV:0,tasaBinance:d&&d.tasaBinance?d.tasaBinance:0,tasaEuro:d&&d.tasaEuro||0,tasasDetalle:d&&d.tasasDetalle||{},tasaLastSync:d&&d.tasaLastSync?d.tasaLastSync:null,empleados:emp,inicioPeriodo:d&&d.inicioPeriodo?d.inicioPeriodo:null,saldoInicial:d&&d.saldoInicial?parseFloat(d.saldoInicial)||0:0,productos:d&&d.productos?d.productos:SEED_PROD.map(function(p){return Object.assign({},p);}),facturaCounter:d&&d.facturaCounter?d.facturaCounter:1,fondoReset:!!(d&&d.fondoReset)};
 }
 var coleccionesRecibidas={};
 var estudioBaseMeta={};
@@ -204,6 +204,12 @@ async function emitirDocumento(venta,opciones){
         (newV.items||[]).forEach(function(item){
           var material=inventario[item.mat_key];
           if(typeof estudioCostoEmitido==="function")estudioCostoEmitido(item,material);
+          if(item.tinta){
+            const ink=inventario[item.tinta.clave], ml=item.tinta.ml;
+            if(!ink||ink.unidad!=="ml"||!Number.isFinite(ml)||ml<=0||ink.stock<ml)throw Error("Tinta insuficiente o material de tinta inválido. Revisa las existencias en ml.");
+            ink.stock=Math.round((ink.stock-ml)*1000)/1000;
+            item.costoMaterialEmitido=n(item.costoMaterialEmitido)+ml*n(ink.costoUnitario);stockModificado=true;
+          }
           if(item.mat_key&&material){material.stock=n(material.stock)-n(item.c);stockModificado=true;}
         });
       }

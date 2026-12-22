@@ -182,14 +182,24 @@ window.editV=function(id){
       await db.collection("ventas").doc(v.id.toString()).update({cliente:v.cliente,whatsapp:v.whatsapp,clienteDatos:v.clienteDatos,ordenCompra:v.ordenCompra,fecha:v.fecha,metodoPago:v.metodoPago,total:v.total,abono:v.abono});await sync();toast("Venta actualizada","#22c55e");
     },
     onDelete:async function(){
-      (v.items||[]).forEach(function(item){if(item.mat_key&&item.mat_key.trim()!==""&&S.inventario[item.mat_key]){S.inventario[item.mat_key].stock=n(S.inventario[item.mat_key].stock)+n(item.c);}});
-      await db.collection("ventas").doc(id.toString()).delete();
-      await sync();toast("Venta eliminada y stock restaurado");
+      await devolverVenta(id);
     },
     deleteConfirm:"Se eliminara esta venta y se restaurara el stock usado. Continuar?"
   });
 };
-window.delVenta=async function(id){var v=S.ventas.find(function(x){return x.id===id;});if(!v)return;if(confirm("Borrar venta y restaurar stock?")){(v.items||[]).forEach(function(item){if(item.mat_key&&item.mat_key.trim()!==""&&S.inventario[item.mat_key]){S.inventario[item.mat_key].stock=n(S.inventario[item.mat_key].stock)+n(item.c);}});await db.collection("ventas").doc(id.toString()).delete();await sync();toast("Venta eliminada y stock restaurado");}};
+async function devolverVenta(id){
+  const ref=db.collection("ventas").doc(String(id));
+  await db.runTransaction(async tx=>{
+    const v=(await tx.get(ref)).data();if(!v)return;
+    const inv=(await tx.get(DOC)).data()?.inventario||{};
+    for(const it of v.items||[]){
+      if(it.mat_key && inv[it.mat_key])inv[it.mat_key].stock=n(inv[it.mat_key].stock)+n(it.c);
+      if(it.tinta){const tinta=inv[it.tinta.clave];if(!tinta)throw Error("Falta la ficha de tinta original.");tinta.stock=Math.round((n(tinta.stock)+it.tinta.ml)*1000)/1000;}
+    }
+    tx.set(DOC,{inventario:inv},{mergeFields:["inventario"]});tx.delete(ref);
+  });toast("Venta eliminada y existencias restauradas");
+}
+window.delVenta=async function(id){if(confirm("¿Eliminar la venta y devolver sus materiales?"))try{await devolverVenta(id);}catch(e){toast(e.message);}};
 async function gastoProveedor(compraId,pid,material,proveedor,monto,fecha){
   var g={id:Date.now().toString()+"_"+pid,cat:"INSUMOS",monto:monto,desc:"PAGO PROVEEDOR: "+material+(proveedor?" ("+proveedor+")":""),fecha:fecha,origen:"compra",compraId:compraId,abonoPid:pid};
   await db.collection("gastos").doc(g.id).set(g);
