@@ -2281,8 +2281,8 @@ function rCompras(app){
   var h='<div class="sec fa"><div><div class="ps">Almacen</div><div class="pt">Cargar Stock</div></div></div>'+
     '<div class="c fa fa1"><label class="lbl">Material</label><select id="cMat" class="inp"><option value="">-- Selecciona --</option>'+opts+'</select>'+
     '<div class="g2"><div><label class="lbl">Cantidad</label><input id="cCant" type="number" placeholder="0" class="inp"></div><div><label class="lbl">Costo total ($)</label><input id="cCosto" type="number" placeholder="0.00" class="inp"></div></div>'+
-    '<div class="hint">El costo total se usa para calcular tu costo promedio por unidad y la ganancia real.</div>'+
-    '<div class="g2"><div><label class="lbl">Precio detal ($)</label><input id="cDetal" type="number" placeholder="opcional" class="inp"></div><div><label class="lbl">Precio mayor ($)</label><input id="cMayor" type="number" placeholder="opcional" class="inp"></div></div>'+
+    '<div class="hint" id="cInfo" aria-live="polite">El costo total se usa para calcular tu costo promedio por unidad y la ganancia real.</div>'+
+    '<div class="g2" id="cPrices"><div><label class="lbl">Precio detal ($)</label><input id="cDetal" type="number" placeholder="opcional" class="inp"></div><div><label class="lbl">Precio mayor ($)</label><input id="cMayor" type="number" placeholder="opcional" class="inp"></div></div>'+
     '<datalist id="provList">'+provOpts+'</datalist>'+
     '<div class="g2"><div><label class="lbl">Proveedor</label><input id="cProv" list="provList" placeholder="Ej: FERRETERIA" class="inp" style="text-transform:uppercase"></div><div><label class="lbl">Fecha de compra</label><input id="cDate" type="date" class="inp" value="'+today()+'"></div></div>'+
     '<div style="display:flex;align-items:center;gap:10px;margin:10px 0"><input type="checkbox" id="cPagoComp" checked onchange="var ab=document.getElementById(\'cAbonoWrap\');if(ab)ab.style.display=this.checked?\'none\':\'block\'"><label for="cPagoComp" style="font-size:12px;font-weight:800;color:var(--mt)">Pago completo</label></div>'+
@@ -5207,12 +5207,23 @@ window.estudioEmisor=function(){go('cotizaciones');CZ.openSettings();};
     tx.set(ref("gastos", entry.pid), expenseForPurchase(purchase, entry));
   }
   let savingPurchase = false;
+  function inkTarget(state,key){
+    const inv=state.inventario||{}, active=state.tallerImpresion?.clave;
+    const isInk=k=>/\btintas?\b/i.test(k+' '+(inv[k]?.nombre||''));
+    if(key==='__kitCMYK__')return 'TINTA CMYK (ML)';
+    if(key && (key===active||isInk(key)) && inv[key]?.unidad==='ml')return key;
+    return '';
+  }
+  window.inkTarget=inkTarget;
   window.saveCompra = async function () {
     if (savingPurchase) return;
     savingPurchase = true;
     try {
-      const materialKey = read("cMat");
-      const qty = number(read("cCant"), "la cantidad");
+      const selection=read("cMat"), ink=inkTarget(S,selection), materialKey=ink||selection;
+      const count=number(read("cCant"), "la cantidad");
+      const factor=ink ? Number(read("cInkUnit")) : 1;
+      if(ink && (![1,4000].includes(factor)||!Number.isSafeInteger(count))) throw Error("Usa kits enteros o indica el volumen en ml.");
+      const qty=count*factor;
       const cost = payment(read("cCosto"), "el costo total");
       const paid = $("cPagoComp")?.checked ? cost : payment(read("cAbono") || "0", "el abono");
       const retail = read("cDetal"), wholesale = read("cMayor");
@@ -5224,13 +5235,21 @@ window.estudioEmisor=function(){go('cotizaciones');CZ.openSettings();};
         proveedor:read("cProv").toUpperCase(), historialAbonos:[]};
       await db.runTransaction(async tx => {
         const meta = (await tx.get(DOC)).data() || {};
-        const inventory = meta.inventario || {}, material = inventory[materialKey];
+        const inventory = meta.inventario || {};
+        if(ink){
+          const active=meta.tallerImpresion?.clave;
+          if(active && active!==ink && inventory[active]?.unidad==="ml")throw Error("Elige la tinta activa del taller o cambia la configuración en Ventas.");
+          if(selection==="__kitCMYK__" && !inventory[ink])inventory[ink]={nombre:ink,unidad:"ml",stock:0,stockInicial:0,costoUnitario:0};
+          if(inventory[ink]?.unidad!=="ml")throw Error("Revisa la unidad de tinta en el catálogo. Debe ser ml.");
+          tx.set(DOC,{tallerImpresion:{...(meta.tallerImpresion||{}),clave:ink}},{mergeFields:["tallerImpresion"]});
+        }
+        const material=inventory[materialKey];
         if (!material) throw Error("El material ya no está en el catálogo.");
         const previousStock = Math.max(0, n(material.stock));
         material.costoUnitario = (previousStock * n(material.costoUnitario) + cost) / (previousStock + qty);
         material.stock = Math.round((n(material.stock) + qty) * 1e6) / 1e6;
-        if (retail) material.precioDetal = number(retail, "el precio detal");
-        if (wholesale) material.precioMayor = number(wholesale, "el precio mayorista");
+        if (!ink && retail) material.precioDetal = number(retail, "el precio detal");
+        if (!ink && wholesale) material.precioMayor = number(wholesale, "el precio mayorista");
         const record = {...purchase};
         if (paid) addPayment(tx, record, {pid:"p-" + purchase.id, fecha:date, monto:paid, nota:"Pago inicial"});
         tx.set(ref("compras", record.id), record);
@@ -5771,7 +5790,7 @@ window.estudioEmisor=function(){go('cotizaciones');CZ.openSettings();};
     const t=trabajoVenta(),m=S.inventario?.[t.a.clave];
     $('gpInfo').textContent=(t.imprimir?'Impresión · '+(t.ml>0?t.ml+' ml estimados':'indica los metros lineales impresos'):'Sin consumo de tinta')+
       ' · Corte $'+money(t.corte)+' · Laminado $'+money(t.lamina)+' · Total $'+money(n($('vPrec').value)+t.corte+t.lamina)+
-      (m?' · Tinta disponible: '+money(m.stock)+' ml'+(m.stock-(t.imprimir?t.ml:0)<=t.a.aviso?' · Reponer tinta':''):'');
+      (m&&t.imprimir?' · Costo interno de tinta $'+money(t.ml*n(m.costoUnitario)):'')+(m?' · Tinta disponible: '+money(m.stock)+' ml'+(m.stock-(t.imprimir?t.ml:0)<=t.a.aviso?' · Reponer tinta':''):'');
   }
   function panelTrabajo(){
     const panel=document.createElement('section');panel.className='c';
@@ -5792,7 +5811,32 @@ window.estudioEmisor=function(){go('cotizaciones');CZ.openSettings();};
       if(p?.materialBase && $("vMat").value===p.materialBase) $("vCant").value=Number((Number($("vUnid").value)*p.consumo).toFixed(6))||"";
     });
   };
-  window.rCompras=function(app){baseCompra(app);selectRows("cMat","material");};
+  window.rCompras=function(app){
+    baseCompra(app);selectRows("cMat","material");
+    const sel=$("cMat"), qty=$("cCant"), info=$("cInfo"), initial=info.textContent;
+    const inv=S.inventario||{}, active=ajustesTinta().clave;
+    const keys=Object.keys(inv).filter(k=>window.inkTarget(S,k));
+    const target=keys.includes(active)?active:keys[0]||"__kitCMYK__";
+    if(!keys.length)sel.add(new Option("Tinta de impresión CMYK · crear en ml al guardar",target),1);
+    else sel.add(new Option("Tinta de impresión · "+target,target),1);
+    for(const o of sel.options){
+      if(o.value && inv[o.value] && /\btintas?\b/i.test(o.value+" "+(inv[o.value].nombre||"")) && inv[o.value].unidad!=="ml")
+        o.textContent+=" · para imprimir usa Tinta de impresión (ml)";
+    }
+    sel.insertAdjacentHTML("afterend",'<div id="cInkWrap"><label class="lbl" for="cInkUnit">Presentación de tinta</label><select class="inp" id="cInkUnit"><option value="4000">Kit de 4.000 ml</option><option value="1">Mililitros (ml)</option></select></div>');
+    const unit=$("cInkUnit");
+    function preview(){
+      const ink=window.inkTarget(S,sel.value), ml=Number(qty.value)*Number(unit.value), cost=Number($("cCosto").value);
+      $("cPrices").style.display=ink?"none":"";
+      $("cInkWrap").hidden=!ink;
+      qty.previousElementSibling.textContent=ink?(unit.value==="1"?"Cantidad (ml)":"Cantidad de kits"):"Cantidad";
+      info.textContent=ink?"Insumo de impresión · "+ink+". Se descuenta a 10 ml por metro, sin recargo al cliente. "+
+        (ml>0?ml+" ml"+(cost>0?" · Esta compra $"+(cost/ml).toFixed(5)+"/ml · $"+(cost*10/ml).toFixed(3)+"/m":""):"Ingresa la cantidad y el costo total."):initial;
+    }
+    sel.onchange=()=>{qty.value="";unit.value="4000";preview();};
+    unit.onchange=()=>{qty.value="";preview();};
+    qty.addEventListener("input",preview);$("cCosto").addEventListener("input",preview);preview();
+  };
   window.onProdChange=function(){
     baseProducto();
     const p=buscar(S,"producto",$("vProd")?.value);
@@ -5824,7 +5868,7 @@ window.estudioEmisor=function(){go('cotizaciones');CZ.openSettings();};
     const concepto=$("vConc");
     if(f && concepto && !concepto.value.trim())concepto.value=f.nombre;
     const t=trabajoVenta(),clave=t.a.clave;
-    if(t.imprimir && (!(t.ml>0)||!Number.isFinite(t.ml)||S.inventario?.[clave]?.unidad!=="ml"||clave===mat)){toast("Para imprimir, configura la tinta en ml e indica los metros lineales del trabajo.");return;}
+    if(t.imprimir && (!(t.ml>0)||!Number.isFinite(t.ml)||S.inventario?.[clave]?.unidad!=="ml"||clave===mat)){toast("Para imprimir, registra Tinta de impresión en Compras e indica los metros lineales del trabajo.");return;}
     if([t.minutosC,t.minutosL,t.corte,t.lamina].some(x=>!Number.isFinite(x)||x<0)||(t.minutosC&&!t.a.corte)||(t.minutosL&&!t.a.lamina)){toast("Configura una tarifa positiva para cada acabado seleccionado y revisa los minutos.");return;}
     const antes=cart.length;
     $('vPrec').value=(total+t.corte+t.lamina).toFixed(2);
