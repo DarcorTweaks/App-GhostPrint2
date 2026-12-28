@@ -1524,6 +1524,38 @@ function openForm(opts){
 }
 window.closeForm=function(){$("formModal").classList.remove("open");};
 
+function esTintaInsumo(nombre,clave,meta){
+  return Boolean(clave && meta?.tallerImpresion?.clave===clave) ||
+    /^(?:(?:kit|set|juego|botella|litro|cartucho)(?: de)? )?tintas?\b/i.test(String(nombre||clave||'').trim());
+}
+// Tinta: la unidad de almacenamiento es siempre ml. La unidad de entrada es explícita.
+const unidadesEntradaTinta=[{v:"L",t:"Litros (L) / potes de 1 L"},{v:"ml",t:"Mililitros (ml)"},{v:"kit4",t:"Kits de 4 L (4 potes de 1 L)"}];
+function tintaAMl(cantidad,unidad){
+  const factores={L:1000,ml:1,kit4:4000};
+  if(!Object.hasOwn(factores,unidad)||!Number.isFinite(cantidad)||cantidad<0)throw Error("Revisa la cantidad y la unidad de tinta.");
+  const ml=Math.round(cantidad*factores[unidad]*1e6)/1e6;
+  if(!Number.isFinite(ml)||(cantidad>0&&ml<=0))throw Error("Revisa la cantidad de tinta.");
+  return ml;
+}
+function tintaNumero(valor,decimales=3){
+  return Number(valor).toLocaleString("es-VE",{maximumFractionDigits:decimales});
+}
+function tintaStockTexto(ml){
+  return tintaNumero(ml)+" ml ("+tintaNumero(ml/1000,6)+" L)";
+}
+function tintaCostoTexto(costoMl){
+  return "US$ "+tintaNumero(costoMl*1000,2)+" / L · US$ "+tintaNumero(costoMl,6)+" / ml";
+}
+function costoTintaTexto(cantidad,total,unidad){
+  const ejemplo="Ejemplo: 4 litros (4 potes de 1 L) = 4.000 ml = 1 kit de 4 L.";
+  if(!Number.isFinite(cantidad)||cantidad<=0)return ejemplo;
+  const ml=tintaAMl(cantidad,unidad);
+  return "Se registrarán "+tintaStockTexto(ml)+". "+(Number.isFinite(total)&&total>0?"Costo de esta entrada: "+tintaCostoTexto(total/ml)+". ":"")+ejemplo;
+}
+function avisoTinta(meta,clave){
+  const a=meta?.tallerImpresion;
+  return a?.clave===clave&&a.aviso!=null&&Number.isFinite(Number(a.aviso))&&Number(a.aviso)>=0 ? Number(a.aviso) : 500;
+}
 function norm(d){
   var emp=(d&&d.empleados)?d.empleados:DEFAULT_EMP.slice();
   emp=emp.map(function(e){if(!e.nivel)e.nivel="LIMITADO";return e;});
@@ -2126,20 +2158,22 @@ function rInventario(app){
   var mats=Object.entries(inv);
   var h='<div class="sec fa"><div><div class="ps">Almacen</div><div class="pt">Stock</div></div>'+(canAccess("compras")?'<div style="display:flex;gap:7px"><button class="btn bs bsm" onclick="go(\'compras\')">+ Stock</button></div>':'')+'</div>'+
     '<input class="inp fa fa1" placeholder="Buscar material..." value="'+safe(filt.inv)+'" aria-label="Buscar material" oninput="filtrarMateriales(this.value)">';
-  mats.forEach(function(e,i){var nm=e[0],it=e[1];var low=n(it.stock)<=5;var cu=avgCost(nm);
+  mats.forEach(function(e,i){var nm=e[0],it=e[1],tinta=esTintaInsumo(it.nombre,nm,S),enMl=tinta&&it.unidad==="ml",limite=enMl?avisoTinta(S,nm):5;var low=(!tinta||enMl)&&n(it.stock)<=limite;var cu=avgCost(nm);
     h+='<div data-material="'+safe(nm)+'" style="background:rgba(255,255,255,.035);border:1.5px solid '+(low?"rgba(239,68,68,.3)":"var(--bd)")+';border-left:5px solid '+(low?"var(--r)":"var(--g)")+';border-radius:16px;padding:16px;margin-bottom:10px;animation:fadeUp .28s ease '+(i*.04)+'s both">'+
     '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">'+
-    '<div style="flex:1"><div style="font-family:Bebas Neue;font-size:19px;letter-spacing:.5px">'+safe(nm)+'</div><div class="mo">costo prom: $'+money(cu)+' / unidad</div>'+
-    '<div class="g2" style="gap:7px;margin-top:9px">'+
+    '<div style="flex:1;min-width:0"><div style="font-family:Bebas Neue;font-size:19px;letter-spacing:.5px">'+safe(nm)+'</div>'+
+    (tinta?'<div class="mo" title="Costo de adquisición promedio, no precio de venta">Costo: $'+money(enMl?cu*1000:cu)+' / '+(enMl?'L':safe(it.unidad||"ud"))+'</div>':
+    '<div class="mo">Costo prom.: $'+money(cu)+' / '+safe(it.unidad||"ud")+'</div><div class="g2" style="gap:7px;margin-top:9px">'+
     '<div style="background:rgba(240,112,32,.08);border:1px solid rgba(240,112,32,.2);border-radius:11px;padding:10px"><div style="font-size:9px;font-weight:800;color:rgba(240,112,32,.85);text-transform:uppercase">Detal</div><div style="font-family:Bebas Neue;font-size:20px">$'+money(it.precioDetal)+'</div></div>'+
     '<div style="background:rgba(123,63,160,.08);border:1px solid rgba(123,63,160,.22);border-radius:11px;padding:10px"><div style="font-size:9px;font-weight:800;color:rgba(155,95,192,.95);text-transform:uppercase">Mayor</div><div style="font-family:Bebas Neue;font-size:20px">$'+money(it.precioMayor)+'</div></div>'+
-    '</div></div>'+
-    '<div style="text-align:right;flex-shrink:0"><div style="font-size:9px;color:var(--mt);font-weight:800;text-transform:uppercase">Stock</div><div style="font-family:Bebas Neue;font-size:42px;line-height:1;'+(low?"color:var(--r)":"")+'">'+n(it.stock).toFixed(1)+'</div>'+(low?'<div style="font-size:9px;font-weight:800;color:var(--r)">BAJO</div>':"")+'</div></div>'+
-    '<div class="g2" style="gap:6px;margin-top:13px;padding-top:13px;border-top:1px solid var(--bd)"><button class="btn br bsm" onclick="merma(\''+safe(nm)+'\')">Merma</button>'+(isFullAccess()?'<button class="btn bs bsm" style="color:#60a5fa" onclick="editMat(\''+safe(nm)+'\')">Editar</button>':'')+'</div></div>';
+    '</div>')+'</div>'+
+    '<div style="text-align:right;flex-shrink:0"><div style="font-size:9px;color:var(--mt);font-weight:800;text-transform:uppercase">Existencia</div><div style="font-family:Bebas Neue;font-size:34px;line-height:1;'+(low?"color:var(--r)":"")+'">'+(enMl?safe(tintaNumero(n(it.stock)/1000,6))+' L':safe(tintaNumero(n(it.stock)))+' '+safe(it.unidad||"ud"))+'</div>'+(enMl?'':tinta?'<div class="mo" title="Abre Editar y confirma los litros reales">Confirmar unidad</div>':'')+(low?'<div style="font-size:9px;font-weight:800;color:var(--r)">BAJO</div>':"")+'</div></div>'+
+    '<div class="g2" style="gap:6px;margin-top:13px;padding-top:13px;border-top:1px solid var(--bd)"><button class="btn br bsm" onclick="merma(\''+safe(nm)+'\')">Merma</button>'+(isFullAccess()?'<button class="btn bs bsm" style="color:#60a5fa" onclick="editMat(\''+safe(nm)+'\')">Editar</button><button class="btn bp bsm" data-comprar-material="'+safe(nm)+'">Registrar compra</button>':'')+'</div></div>';
   });
   h+='<div id="invVacio" class="empty" hidden></div>';
   if(canAccess('catalogo'))h+='<button class="btn bp fa" style="margin-top:6px" onclick="go(\'catalogo\')">+ Crear nuevo material o servicio</button>';
   app.innerHTML=h;filtrarMateriales(filt.inv||"");
+  app.querySelectorAll('[data-comprar-material]').forEach(b=>b.onclick=()=>window.cargarCompraMaterial(b.dataset.comprarMaterial));
 }
 
 function filtrarMateriales(texto){
@@ -2290,7 +2324,7 @@ function rCompras(app){
     '<button class="btn bp" onclick="saveCompra()">Ingresar stock</button></div>'+
     '<div class="ps" style="margin:6px 0 10px">Ultimas cargas de material</div>';
   compras.forEach(function(c,i){
-    h+='<div class="ci" style="animation:fadeUp .28s ease '+(i*.03)+'s both"><div><div style="font-weight:800;font-size:14px;text-transform:uppercase">'+safe(c.m)+'</div><div class="mo">'+(c.f||"").slice(0,10)+(c.proveedor?' - '+safe(c.proveedor):'')+'</div></div><div style="text-align:right"><div class="mo">Cant: '+n(c.c)+'</div><div class="mo">Costo: $'+money(c.costo)+'</div></div></div>';
+    h+='<div class="ci" style="animation:fadeUp .28s ease '+(i*.03)+'s both"><div><div style="font-weight:800;font-size:14px;text-transform:uppercase">'+safe(c.m)+'</div><div class="mo">'+(c.f||"").slice(0,10)+(c.proveedor?' - '+safe(c.proveedor):'')+'</div></div><div style="text-align:right"><div class="mo">Cant: '+safe((c.unidad||(inv[c.m]?.tintaUnidadAnterior||inv[c.m]?.unidad||"ud"))==="ml"?tintaNumero(n(c.c)/1000,6)+" L":tintaNumero(n(c.c))+" "+(c.unidad||inv[c.m]?.tintaUnidadAnterior||inv[c.m]?.unidad||"ud"))+'</div><div class="mo">Costo total: $'+money(c.costo)+'</div></div></div>';
   });
   if(compras.length===0)h+='<div class="empty">Sin compras registradas</div>';
   app.innerHTML=h;
@@ -3045,7 +3079,8 @@ window.editGasto=function(id){
   });
 };
 window.merma=async function(nm){
-  var cant=prompt("Merma de "+nm+". ¿Cuánto material se perdió?");
+  var unidad=S.inventario?.[nm]?.unidad||"ud";
+  var cant=prompt("Merma de "+nm+". ¿Cuánto material se perdió? Indica la cantidad en "+unidad+"."+(unidad==="ml"?" Ejemplo: 1 litro = 1000 ml.":""));
   if(!cant)return;
   var cantidad=Number(cant.trim().replace(",","."));
   if(!Number.isFinite(cantidad)||cantidad<=0){toast("Indica una cantidad mayor que cero","#f87171");return;}
@@ -5212,7 +5247,9 @@ window.estudioEmisor=function(){go('cotizaciones');CZ.openSettings();};
     savingPurchase = true;
     try {
       const materialKey = read("cMat");
-      const qty = number(read("cCant"), "la cantidad");
+      const ink=esTintaInsumo(S.inventario?.[materialKey]?.nombre,materialKey,S);
+      const entrada=number(read("cCant"), "la cantidad");
+      const qty=ink?tintaAMl(entrada,read("cTintaUnidad")):entrada;
       const cost = payment(read("cCosto"), "el costo total");
       const paid = $("cPagoComp")?.checked ? cost : payment(read("cAbono") || "0", "el abono");
       const retail = read("cDetal"), wholesale = read("cMayor");
@@ -5220,17 +5257,19 @@ window.estudioEmisor=function(){go('cotizaciones');CZ.openSettings();};
       if (!materialKey || qty <= 0) throw Error("Selecciona el material e indica una cantidad positiva.");
       if (!dateOK(date)) throw Error("Selecciona la fecha de la compra.");
       if (paid > cost) throw Error("El abono supera el costo de la compra.");
-      const purchase = {id:code(), m:materialKey, c:qty, costo:cost, f:date, abono:0,
+      const purchase = {id:code(), m:materialKey, c:qty, unidad:ink?"ml":S.inventario?.[materialKey]?.unidad||"ud", costo:cost, f:date, abono:0,
         proveedor:read("cProv").toUpperCase(), historialAbonos:[]};
       await db.runTransaction(async tx => {
         const meta = (await tx.get(DOC)).data() || {};
         const inventory = meta.inventario || {}, material = inventory[materialKey];
         if (!material) throw Error("El material ya no está en el catálogo.");
+        if(esTintaInsumo(material.nombre,materialKey,meta)!==ink)throw Error("La ficha cambió. Vuelve a seleccionar el material.");
+        if(ink&&material.unidad!=="ml")throw Error("La ficha de tinta aún no usa ml. Revisa el saldo previo antes de registrar otra compra.");
         const previousStock = Math.max(0, n(material.stock));
         material.costoUnitario = (previousStock * n(material.costoUnitario) + cost) / (previousStock + qty);
         material.stock = Math.round((n(material.stock) + qty) * 1e6) / 1e6;
-        if (retail) material.precioDetal = number(retail, "el precio detal");
-        if (wholesale) material.precioMayor = number(wholesale, "el precio mayorista");
+        if (!esTintaInsumo(material.nombre,materialKey,meta) && retail) material.precioDetal = number(retail, "el precio detal");
+        if (!esTintaInsumo(material.nombre,materialKey,meta) && wholesale) material.precioMayor = number(wholesale, "el precio mayorista");
         const record = {...purchase};
         if (paid) addPayment(tx, record, {pid:"p-" + purchase.id, fecha:date, monto:paid, nota:"Pago inicial"});
         tx.set(ref("compras", record.id), record);
@@ -5319,7 +5358,7 @@ window.estudioEmisor=function(){go('cotizaciones');CZ.openSettings();};
   function stockAudit() {
     const rows = Object.entries(S.inventario || {}).map(([key, material]) => {
       const bought = (S.compras || []).reduce((sum, c) => sum + (c.m === key ? n(c.c) : 0), 0);
-      const used = (S.ventas || []).reduce((sum, v) => sum + (v.items || []).reduce((s, i) => s + (i.mat_key === key ? n(i.c) : 0), 0), 0);
+      const used = (S.ventas || []).reduce((sum, v) => sum + (v.items || []).reduce((s, i) => s + (i.mat_key === key ? n(i.c) : 0) + (i.tinta?.clave === key ? n(i.tinta.ml) : 0), 0), 0);
       const adjustments = n(material.ajusteStock), loss = n(material.mermaAcumulada);
       const expected = n(material.stockInicial) + bought + adjustments - used - loss;
       return {material, key, bought, used, adjustments, loss, expected, difference:n(material.stock) - expected};
@@ -5502,8 +5541,26 @@ window.estudioEmisor=function(){go('cotizaciones');CZ.openSettings();};
       if(!anterior) ficha.stockInicial=ficha.stock;
       ficha.codigo=codigo; ficha.nombre=nombre;
       ficha.unidad=anterior?.unidad || (unidades.includes(form.unidad) ? form.unidad : "ud");
-      ficha.precioDetal=numero(form.detal,"el precio al detal");
-      ficha.precioMayor=numero(form.mayor,"el precio al mayor");
+      if(esTintaInsumo(nombre,id,meta)){
+        if(!anterior){
+          const total=numero(form.costo,"el costo total inicial");
+          ficha.stock=tintaAMl(ficha.stock,form.tintaUnidad);
+          ficha.stockInicial=ficha.stock;
+          if((ficha.stock>0)!==(total>0))throw Error("Ingresa la cantidad y su costo total, o deja ambos en cero para registrar luego la compra.");
+          ficha.unidad="ml";ficha.costoUnitario=ficha.stock?total/ficha.stock:0;
+        }else if(form.ajustarTinta){
+          if(anterior.unidad!==form.unidadAntes||n(anterior.stock)!==form.stockAntes||n(anterior.costoUnitario)!==form.costoAntes)throw Error("La existencia cambió en otro equipo. Abre de nuevo la ficha.");
+          const nuevoStock=tintaAMl(numero(form.tintaStock,"la existencia real en litros"),"L");
+          const costoLitro=numero(form.tintaCosto,"el costo por litro");
+          if(anterior.unidad!=="ml")ficha.tintaUnidadAnterior=anterior.unidad||"ud";
+          ficha.ajusteStock=n(anterior.ajusteStock)+nuevoStock-n(anterior.stock);
+          ficha.ultimoAjusteTinta={fecha:new Date().toISOString(),cantidadAnterior:n(anterior.stock),unidadAnterior:anterior.unidad||"ud",cantidadMl:nuevoStock,costoAnterior:n(anterior.costoUnitario),costoPorMl:costoLitro/1000};
+          ficha.stock=nuevoStock;ficha.unidad="ml";ficha.costoUnitario=costoLitro/1000;
+        }
+      }else{
+        ficha.precioDetal=numero(form.detal,"el precio al detal");
+        ficha.precioMayor=numero(form.mayor,"el precio al mayor");
+      }
       inv[id]=ficha;
       cambios.inventario=inv;
     }
@@ -5569,7 +5626,9 @@ window.estudioEmisor=function(){go('cotizaciones');CZ.openSettings();};
       try{const imagen=await prepararFoto(input.files[0]);if(id!==turno)return;estado.imagen=imagen;estado.cambio=true;mostrar();msg.textContent='Foto lista para guardar.';}
       catch(e){if(id===turno){msg.textContent='No se pudo abrir la foto. Prueba con JPG o PNG de hasta 25 MB.';input.value='';}}
       finally{if(id===turno)estado.cargando=false;}};
-    panel.querySelector('button').onclick=()=>{turno++;Object.assign(estado,{imagen:null,cambio:true,cargando:false});input.value='';mostrar();msg.textContent='Se usará la referencia disponible.';};
+    panel.querySelector('button').textContent='Quitar foto personalizada';
+    msg.textContent=obj.fotoId?'Foto guardada.':'';
+    panel.querySelector('button').onclick=()=>{if(!estado.imagen&&!obj.fotoId)return;if(!confirm("¿Quitar la foto personalizada?"))return;turno++;Object.assign(estado,{imagen:null,cambio:true,cargando:false});input.value='';mostrar();msg.textContent='Foto eliminada al guardar.';};
     $('ef_nombre').addEventListener('input',mostrar);$('ef_material')?.addEventListener('change',mostrar);
     $('formBody').querySelector('button').before(panel);mostrar();
   }
@@ -5579,6 +5638,9 @@ window.estudioEmisor=function(){go('cotizaciones');CZ.openSettings();};
     const obj=clave==null ? {} : buscar(S,tipo,clave);
     if(!obj) { toast("Este artículo ya no está disponible.");return; }
     const editar=clave!==null;
+    const tintaEdit=editar&&tipo==="material"&&esTintaInsumo(obj.nombre,clave,S);
+    const stockLitros=tintaEdit?(obj.unidad==="ml"?n(obj.stock)/1000:n(obj.stock)):"";
+    const costoLitro=tintaEdit?(obj.unidad==="ml"?n(avgCost(clave))*1000:n(avgCost(clave))):"";
     const fields=[campo("nombre","Nombre",obj.nombre || "")];
     if(!obj.codigo) fields.push(campo("codigo","Código propio (opcional)"));
     if(tipo==="producto"){
@@ -5588,7 +5650,8 @@ window.estudioEmisor=function(){go('cotizaciones');CZ.openSettings();};
     } else if(tipo==="servicio") {
       fields.push(monto("precio","Tarifa por servicio (USD, opcional)",obj.precio));
     } else {
-      if(!editar)fields.push(campo("unidad","Unidad de inventario","ud",{type:"select",options:unidades.map(u=>({v:u,t:u}))}),monto("stock","Cantidad inicial"),monto("costo","Costo por unidad inicial (USD)"));
+      if(!editar)fields.push(campo("unidad","Unidad de inventario","ud",{type:"select",options:unidades.map(u=>({v:u,t:u}))}),campo("tintaUnidad","Unidad de entrada de tinta","L",{type:"select",options:unidadesEntradaTinta}),monto("stock","Cantidad inicial"),monto("costo","Costo por unidad inicial (USD)"));
+      if(tintaEdit)fields.push(monto("tintaStock","Existencia actual (litros)",stockLitros),monto("tintaCosto","Costo por litro (USD)",costoLitro));
       fields.push(monto("detal","Precio al detal por "+(obj.unidad||"unidad")+" (USD)",obj.precioDetal), monto("mayor","Precio al mayor por "+(obj.unidad||"unidad")+" (USD)",obj.precioMayor));
     }
     const idNuevo=tipo==="producto" && !editar ? crypto.randomUUID() : null;
@@ -5602,6 +5665,16 @@ window.estudioEmisor=function(){go('cotizaciones');CZ.openSettings();};
         guardando=true;
         try {
           let result;
+          if(tintaEdit){
+            if(val.tintaStock===""||val.tintaCosto==="")throw Error("Indica la existencia real en litros y el costo por litro.");
+            const stock=numero(val.tintaStock,"la existencia real en litros"),costo=numero(val.tintaCosto,"el costo por litro");
+            val.ajustarTinta=obj.unidad!=="ml"||stock!==stockLitros||costo!==costoLitro;
+            if(val.ajustarTinta){
+              const mensaje=obj.unidad!=="ml"?"La ficha anterior tenía "+n(obj.stock)+" "+(obj.unidad||"ud")+". ¿Confirmas que la existencia real es "+stock+" litros y el costo por litro es $"+costo+"?":"¿Guardar existencia real de "+stock+" litros y costo por litro de $"+costo+"? Esto no registra una compra.";
+              if(!confirm(mensaje))return false;
+              Object.assign(val,{unidadAntes:obj.unidad,stockAntes:n(obj.stock),costoAntes:n(obj.costoUnitario)});
+            }
+          }
           await db.runTransaction(async tx=>{
             const meta=(await tx.get(DOC)).data()||{};
             result=aplicar(meta,tipo,clave,val,idNuevo);
@@ -5616,6 +5689,7 @@ window.estudioEmisor=function(){go('cotizaciones');CZ.openSettings();};
             tx.set(DOC,result.cambios,{mergeFields:Object.keys(result.cambios)});
           });
           Object.assign(S,result.cambios);
+          if(foto.cambio&&foto.imagen&&tipo!=="servicio"){const ficha=tipo==="material"?result.cambios.inventario[result.id]:result.cambios.productos.find(p=>String(p.id)===String(result.id));if(ficha?.fotoId)fotosCache.set(ficha.fotoId,Promise.resolve(foto.imagen));}
           if(view==="catalogo"){tipoActivo=tipo;busqueda="";}
           render();
           if(seleccionar && $("vProd")){$("vProd").value=result.id;onProdChange();}
@@ -5649,6 +5723,37 @@ window.estudioEmisor=function(){go('cotizaciones');CZ.openSettings();};
     }
     openForm(opciones);
     if(tipo!=="servicio")controlesFoto(obj,foto);
+    if(editar&&tipo==="material"&&canAccess("compras")){
+      const comprar=document.createElement("button");comprar.type="button";comprar.className="btn bs";comprar.style.marginBottom="8px";comprar.textContent="Registrar compra";
+      comprar.onclick=()=>{if(tintaEdit&&obj.unidad!=="ml"){toast("Primero guarda la existencia real en litros.");return;}if(confirm("¿Abrir compras? Los cambios de esta ficha que no hayas guardado se perderán.")){closeForm();window.cargarCompraMaterial(clave);}};
+      $("formBody").querySelector('button[onclick="_formSave()"]').before(comprar);
+    }
+    if(tipo==="material"){
+      const name=$("ef_nombre"),unit=$("ef_unidad"),qty=$("ef_stock"),cost=$("ef_costo"),entrada=$("ef_tintaUnidad");
+      const nota=document.createElement("div");nota.className="hint";$("ef_mayor").after(nota);
+      let antes=false,unidadAnterior=unit?.value;
+      function ajustar(){
+        const tinta=esTintaInsumo(name.value,clave,S);
+        for(const id of ["ef_detal","ef_mayor"]){const e=$(id);e.style.display=tinta?"none":"";e.previousElementSibling.style.display=e.style.display;}
+        if(unit){
+          if(tinta&&!antes){unidadAnterior=unit.value;unit.value="ml";}
+          if(!tinta&&antes)unit.value=unidadAnterior;
+          unit.disabled=tinta;
+          unit.style.display=tinta?"none":"";unit.previousElementSibling.style.display=unit.style.display;
+          entrada.style.display=tinta?"":"none";entrada.previousElementSibling.style.display=entrada.style.display;
+          qty.previousElementSibling.textContent=tinta?"Cantidad inicial de tinta":"Cantidad inicial";
+          cost.previousElementSibling.textContent=tinta?"Costo total de esa tinta (USD)":"Costo por unidad inicial (USD)";
+        }
+        nota.hidden=true;
+        if(tintaEdit){
+          const stock=$("ef_tintaStock"),precio=$("ef_tintaCosto");
+          stock.title="Indica el saldo físico total. 4 potes de 1 L = 4 litros. Para sumar compras usa Registrar compra.";
+          precio.title="Costo promedio por litro, no modifica el precio de venta del vinil.";
+        }
+        antes=tinta;
+      }
+      for(const e of [name,qty,cost])e?.addEventListener("input",ajustar);entrada?.addEventListener("change",ajustar);ajustar();
+    }
     if($("ef_nombre"))$("ef_nombre").placeholder=tipos[tipo].ejemplo;
     if($("ef_codigo"))$("ef_codigo").placeholder="Automático";
     if($("ef_material")){
@@ -5687,15 +5792,24 @@ window.estudioEmisor=function(){go('cotizaciones');CZ.openSettings();};
         const code=document.createElement("span");code.className="cat-codigo";code.textContent=f.codigo||"Sin código";
         const name=document.createElement("strong");name.textContent=f.nombre;
         const detalle=document.createElement("div");detalle.className="mo";
-        if(f.tipo==="material") detalle.textContent=f.stock+" "+(f.unidad||"ud")+" disponibles · "+monedas.format(f.precioDetal||0)+" al detal";
+        if(f.tipo==="material") detalle.textContent=esTintaInsumo(f.nombre,f.clave,S)?(f.unidad==="ml"?tintaNumero(n(f.stock)/1000,6)+" L":tintaNumero(n(f.stock))+" "+(f.unidad||"ud"))+" disponibles":f.stock+" "+(f.unidad||"ud")+" disponibles · "+monedas.format(f.precioDetal||0)+" al detal";
         else detalle.textContent=f.tipo==="servicio" && !f.precio ? "Precio al cotizar" : monedas.format(f.precio||0)+(f.tipo==="producto"?" / ud":" / servicio");
         info.append(code,document.createTextNode(" "),name,detalle);
         const b=document.createElement("button");b.type="button";b.className="btn bs bsm";b.textContent="Editar";b.setAttribute("aria-label","Editar "+f.nombre);
-        b.onclick=()=>formulario(f.tipo,f.clave);if(f.tipo!=="servicio")row.append(miniatura(f));row.append(info,b);lista.appendChild(row);
+        b.onclick=()=>formulario(f.tipo,f.clave);if(f.tipo!=="servicio")row.append(miniatura(f));row.append(info,b);
+        if(f.tipo==="material"&&canAccess("compras")){const comprar=document.createElement("button");comprar.type="button";comprar.className="btn bp bsm";comprar.textContent="+ Compra";comprar.title="Registrar compra de "+f.nombre;comprar.onclick=()=>window.cargarCompraMaterial(f.clave);row.append(comprar);}
+        lista.appendChild(row);
       }
     }
     input.oninput=()=>{busqueda=input.value;mostrar();};mostrar();
   }
+  window.cargarCompraMaterial=function(clave){
+    if(!canAccess("compras"))return;
+    const m=S.inventario?.[clave];if(!m)return;
+    if(esTintaInsumo(m.nombre,clave,S)&&m.unidad!=="ml"){formulario("material",clave);toast("Confirma y guarda la existencia en litros primero.");return;}
+    go("compras");
+    const sel=$("cMat");if(sel){sel.value=clave;sel.dispatchEvent(new Event("change"));$("cCant")?.focus();}
+  };
   window.rCatalogo=catalogo;
   window.EstudioCatalogo={nuevo:tipo=>formulario(tipos[tipo]?tipo:"producto")};
   window.editProducto=id=>formulario("producto",String(id));
@@ -5792,7 +5906,31 @@ window.estudioEmisor=function(){go('cotizaciones');CZ.openSettings();};
       if(p?.materialBase && $("vMat").value===p.materialBase) $("vCant").value=Number((Number($("vUnid").value)*p.consumo).toFixed(6))||"";
     });
   };
-  window.rCompras=function(app){baseCompra(app);selectRows("cMat","material");};
+  window.rCompras=function(app){
+    baseCompra(app);selectRows("cMat","material");
+    const sel=$("cMat"),qty=$("cCant"),cost=$("cCosto"),nota=document.createElement("div");
+    nota.className="hint";
+    const wrap=document.createElement("div");
+    wrap.innerHTML='<label class="lbl" for="cTintaUnidad">Unidad de compra de tinta</label><select class="inp" id="cTintaUnidad">'+unidadesEntradaTinta.map(u=>'<option value="'+safe(u.v)+'">'+safe(u.t)+'</option>').join("")+'</select>';
+    sel.after(wrap);cost.parentElement.parentElement.after(nota);
+    const entrada=$("cTintaUnidad");
+    qty.step="any";cost.step="0.01";
+    const boton=app.querySelector('button[onclick="saveCompra()"]');
+    let anterior=sel.value;
+    function ajustar(){
+      const m=S.inventario?.[sel.value],tinta=esTintaInsumo(m?.nombre,sel.value,S),unidad=m?.unidad||"ud";
+      if(anterior!==sel.value){qty.value="";cost.value="";entrada.value="L";anterior=sel.value;}
+      $("cDetal").closest(".g2").style.display=tinta?"none":"";
+      if(tinta){$("cDetal").value="";$("cMayor").value="";}
+      wrap.style.display=tinta?"":"none";nota.hidden=!tinta;
+      qty.previousElementSibling.textContent=tinta?"Cantidad de tinta comprada":"Cantidad ("+unidad+")";
+      cost.previousElementSibling.textContent=tinta?"Costo total de la compra (USD)":"Costo total ($)";
+      if(boton)boton.disabled=Boolean(tinta&&unidad!=="ml");
+      if(tinta)nota.textContent=unidad!=="ml"?"Primero edita la ficha y confirma la existencia en litros.":Number(qty.value)>0?"Se sumarán "+tintaNumero(tintaAMl(Number(qty.value),entrada.value)/1000,6)+" L.":"";
+      nota.hidden=!tinta||!nota.textContent;
+    }
+    sel.addEventListener("change",ajustar);entrada.addEventListener("change",ajustar);qty.addEventListener("input",ajustar);cost.addEventListener("input",ajustar);ajustar();
+  };
   window.onProdChange=function(){
     baseProducto();
     const p=buscar(S,"producto",$("vProd")?.value);
