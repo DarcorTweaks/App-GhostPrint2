@@ -1916,7 +1916,7 @@ async function emitirDocumento(venta,opciones){
       }
     }
     var siguiente=Math.max(serie,numero+1);
-    var cambios={ventaCounter:siguiente};if(newV?.comprobante)Object.assign(cambios,gpAttach(meta,"Venta_"+newV.id,newV.comprobante));
+    var cambios={ventaCounter:siguiente};if(newV?.comprobante)Object.assign(cambios,gpAttach(tx,meta,"Venta_"+newV.id,newV.comprobante));
     if(stockModificado)cambios.inventario=inventario;
     tx.set(DOC,cambios,{mergeFields:Object.keys(cambios)});
     tx.set(numeroRef,{docId:docId||null,ventaId:newV?newV.id:null},{merge:true});
@@ -2762,7 +2762,7 @@ window.nuevoGasto=function(file){
       if(saving)return false;var g={id,...gpExpense(v),monto:monto,desc:String(v.desc||"").trim().toUpperCase()||"GASTO",fecha:v.fecha};
       saving=true;try{if(file?.id){
  if(!confirm('¿Registrar gasto de USD '+monto+' en '+g.banco+' por '+g.desc+'?')){saving=false;return false}
- await db.runTransaction(async tx=>{const meta=(await tx.get(DOC)).data(),changes=gpAttach(meta,'Gasto_'+id,file);
+ await db.runTransaction(async tx=>{const meta=(await tx.get(DOC)).data(),changes=gpAttach(tx,meta,'Gasto_'+id,file);
  tx.set(DOC,changes,{mergeFields:Object.keys(changes)});tx.set(db.collection('gastos').doc(String(id)),g)});await gpFinishFile(file)
  }else await db.collection("gastos").doc(String(g.id)).set(g)}catch(e){saving=false;toast(e.message);return false}
       S.gastos=(S.gastos||[]).filter(x=>x.id!==id).concat([g]);render();toast("Gasto registrado: -$"+money(monto),"#22c55e");
@@ -3203,7 +3203,7 @@ function abrirCobro(id,completo,file){
             throw new Error("El saldo cambió a $"+money(saldo/100)+". Vuelve a abrir esta factura.");
           }
           var pago={...gpPay(valores),id:operacion,fecha:valores.fecha,monto:centavos/100,nota:centavos===saldo?"Pago completo":"Abono"};
-          if(file){const changes=gpAttach((await tx.get(DOC)).data(),'Venta_'+id,file);tx.set(DOC,changes,{mergeFields:Object.keys(changes)})}tx.update(ref,{abono:(Math.round(n(actual.abono)*100)+centavos)/100,historialAbonos:pagos.concat(pago)});
+          if(file){const changes=gpAttach(tx,(await tx.get(DOC)).data(),'Venta_'+id,file);tx.set(DOC,changes,{mergeFields:Object.keys(changes)})}tx.update(ref,{abono:(Math.round(n(actual.abono)*100)+centavos)/100,historialAbonos:pagos.concat(pago)});
         });
         if(file)await gpFinishFile(file);toast("Cobro registrado por $"+money(centavos/100),"#22c55e");
       }catch(e){
@@ -5745,7 +5745,7 @@ window.registerInvoice=async function(d,file){
  if(d.paid)addPayment(tx,purchase,{...d.info,pid:'p-'+id,fecha:d.fecha,monto:d.paid,nota:'Pago inicial'});
  const fiscalGP={...meta.fiscalGP,['Compra_'+id]:{rif,numero:d.numero,referencia:d.numero,estado:'Pendiente',titular:gpOwner(purchase,d.fecha),archivo:{id:file.id,name:file.name},respaldo:file.name}};
  const changes={inventario:inventory,fiscalGP,facturasLeidas:{...meta.facturasLeidas,[key]:id,[file.id]:id},...extra};
- tx.set(ref('compras',id),purchase);tx.set(DOC,changes,{mergeFields:Object.keys(changes)})
+ tx.cloud.update(DOC.raw.collection('gpArchivos').doc(file.id),{estado:'vinculado'});tx.set(ref('compras',id),purchase);tx.set(DOC,changes,{mergeFields:Object.keys(changes)})
  })
 };
 
@@ -5873,7 +5873,7 @@ function addPayment(tx, purchase, entry) {
               fresh.push(purchase);
             }
             if (fresh.some(c => (c.historialAbonos || []).some(p => p.operacion === operation))) return;
-            if(file){const changes=gpAttach((await tx.get(DOC)).data(),'Compra_'+fresh[0].id,file);tx.set(DOC,changes,{mergeFields:Object.keys(changes)})}const available = fresh.reduce((sum, c) => sum + cents(compraDebt(c)), 0);
+            if(file){const changes=gpAttach(tx,(await tx.get(DOC)).data(),'Compra_'+fresh[0].id,file);tx.set(DOC,changes,{mergeFields:Object.keys(changes)})}const available = fresh.reduce((sum, c) => sum + cents(compraDebt(c)), 0);
             let remaining = cents(requested);
             if (remaining > available || (full && remaining !== available)) throw Error("El saldo cambió. Abre de nuevo la compra.");
             for (const purchase of fresh) {
@@ -7086,7 +7086,7 @@ function addPayment(tx, purchase, entry) {
  const b=balances[name],pending=rows.filter(r=>r.banco===name&&r.coin==='?').length;
  return '<button type="button" data-homebank="'+i+'"><span class="gpBadge">'+gpIcon(i)+'</span><span class="gpWho">'+['Ideado · Empresa','Personal','Personal','Personal','Personal','Revisión'][i]+'</span><strong>'+safe(name.split(' · ').pop())+'</strong><b>'+fmt(b.Bs)+' Bs</b><span>'+fmt(b.USD)+' USD'+(pending?' · '+pending+' sin moneda':'')+'</span></button>'
  }).join('');
- return '<div class="c" style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn bp" data-studio-to="fiscal">Subir comprobante</button><button class="btn bs" data-studio-to="ventas">Registrar venta</button><button class="btn bs" data-studio-to="compras">Pagar a proveedor</button><button class="btn bs" data-studio-to="cobrar">Cobrar</button><button class="btn bs" data-studio-to="fiscal">Pendientes locales</button></div><section class="gpSummary"><header><h2>Saldos por cuenta</h2><button type="button" data-studio-to="bancos">Ver movimientos →</button></header><div class="gpAccounts">'+cards+'</div><button type="button" class="gpWallet" data-studio-to="binance"><strong>'+gpIcon(6)+' Binance y activos</strong>'+ (assets.map(a=>'<span><b>'+((a.start+a.income-a.out)/1e8).toLocaleString('es-VE',{maximumFractionDigits:8})+' '+safe(a.asset)+'</b> '+safe(a.label)+' · '+safe(a.account)+'</span>').join('')||'<span>Sin movimientos</span>')+'<strong>→</strong></button></section>'
+ return '<div class="c" style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn bp" data-studio-to="fiscal">Subir comprobante</button><button class="btn bs" data-studio-to="ventas">Registrar venta</button><button class="btn bs" data-studio-to="compras">Pagar a proveedor</button><button class="btn bs" data-studio-to="cobrar">Cobrar</button><button class="btn bs" data-studio-to="fiscal">Pendientes compartidas</button></div><section class="gpSummary"><header><h2>Saldos por cuenta</h2><button type="button" data-studio-to="bancos">Ver movimientos →</button></header><div class="gpAccounts">'+cards+'</div><button type="button" class="gpWallet" data-studio-to="binance"><strong>'+gpIcon(6)+' Binance y activos</strong>'+ (assets.map(a=>'<span><b>'+((a.start+a.income-a.out)/1e8).toLocaleString('es-VE',{maximumFractionDigits:8})+' '+safe(a.asset)+'</b> '+safe(a.label)+' · '+safe(a.account)+'</span>').join('')||'<span>Sin movimientos</span>')+'<strong>→</strong></button></section>'
 }
 function renderHome(app) {
     const ventas=S.ventas||[], gastos=S.gastos||[], date=today();
@@ -7556,7 +7556,8 @@ window.reservarPresupuesto=async function(docId,pedido){
 <script type="text/gp-app" data-file="fiscal.js">(function installFiscal(){
  
 
-window.gpAttach=(meta,key,f)=>{
+window.gpAttach=(tx,meta,key,f)=>{
+ tx.cloud.update(scope().doc(f.id),{estado:'vinculado'});
  const saved=meta.fiscalGP||{},old=saved[key]||{},file={id:f.id,name:f.name};
  if(meta.facturasLeidas?.[f.id]||Object.values(saved).some(v=>[v.archivo,...v.anexos||[]].some(x=>x?.id===f.id)))throw Error('Este comprobante ya está vinculado.');
  if(key.startsWith('Gasto_')&&!old.archivo&&f.rif&&f.numero&&Object.entries(saved).some(([k,v])=>k.startsWith('Gasto_')&&k!==key&&v.rif===f.rif&&v.numero===f.numero))throw Error('Este RIF y factura ya tienen un gasto vinculado.');const rec=old.archivo?{...old,anexos:[...old.anexos||[],file]}:{...old,archivo:file,respaldo:old.respaldo||f.name};
@@ -7627,8 +7628,89 @@ function parseInvoice(text){
 
 
 
-function localFile(id,file,mode){
-  const prefix='pend:'+EstudioDatos.auth.currentUser?.uid+':';
+const owner=EstudioDatos.auth.currentUser.uid;
+function scope(){
+ if(owner!==EstudioDatos.auth.currentUser?.uid||!canAccess('fiscal'))throw Error('Sin acceso fiscal. Vuelve a iniciar sesión.');
+ return DOC.raw.collection('gpArchivos');
+}
+const server={source:'server'};
+async function digest(bytes){
+ return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
+}
+function part(hash,i){return DOC.raw.collection('gpPartes').doc(hash+'_'+i)}
+const chunk=700000;
+async function prepare(f,file,estado){
+ scope();
+ if(!file?.size||file.size>10485760||! /^(application\/pdf|image\/(jpeg|png|webp|gif|heic|heif))$/.test(file.type))throw Error('Formato o tamaño inválido.');
+ const bytes=new Uint8Array(await file.arrayBuffer()),hash=await digest(bytes);
+ for(let i=0;i*chunk<bytes.length;i++){
+  scope();
+  const ref=part(hash,i),data=firebase.firestore.Blob.fromUint8Array(bytes.slice(i*chunk,(i+1)*chunk));
+  await EstudioDatos.fs.runTransaction(async tx=>{
+   const old=await tx.get(ref);
+   if(!old.exists)tx.set(ref,{data});
+   else if(!old.data().data.isEqual(data))throw Error('Fragmento incompatible.');
+  });
+ }
+ return {name:f.name,fecha:f.fecha||today(),hash,size:file.size,type:file.type,estado,periodo:String(S.gpYear||'')};
+}
+async function publish(f,file,state,replace){
+ const ref=scope().doc(f.id),info=await prepare(f,file,state);
+ await db.runTransaction(async tx=>{
+  scope();
+  const meta=(await tx.get(DOC)).data(),old=await tx.cloud.get(ref);
+  if(old.exists){
+   if(old.data().periodo!==info.periodo||old.data().hash!==info.hash)throw Error('Conflicto de archivo. Conserva la copia local.');
+   return;
+  }
+  if(state==='pendiente'&&(usedLegacy(f.id,meta.fiscalGP)||meta.facturasLeidas?.[f.id]))info.estado='vinculado';
+  if(replace)tx.cloud.update(scope().doc(replace),{estado:'retirado'});
+  tx.cloud.set(ref,info);
+ });
+}
+async function localFile(id,file,mode){
+ const col=scope();
+ if(mode==='list'){
+  const snap=await col.where('periodo','==',String(S.gpYear||'')).where('estado','==','pendiente').get(server);
+  return snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.fecha.localeCompare(b.fecha));
+ }
+ if(mode==='done'||mode==='purge')return; // Los cambios de estado se confirman con la operación.
+ if(mode?.pendingEdit){
+  if(mode.next)return publish(mode.next,file,'pendiente',id);
+  return db.runTransaction(async tx=>tx.cloud.update(scope().doc(id),{estado:'retirado'}));
+ }
+ if(file)return publish({id,name:file.name},file,mode==='pending'?'pendiente':'vinculado');
+ const doc=await col.doc(id).get(server);
+ if(!doc.exists)return legacyFile(id);
+ const info=doc.data();
+ if(info.estado==='retirado'||info.periodo!==String(S.gpYear||''))throw Error('Archivo fuera de la bandeja actual.');
+ const parts=await Promise.all(Array.from({length:Math.ceil(info.size/chunk)},async(_,i)=>(await part(info.hash,i).get(server)).data()?.data?.toUint8Array()));
+ const result=new File(parts,info.name,{type:info.type});
+ scope();
+ if(result.size!==info.size||await digest(await result.arrayBuffer())!==info.hash)throw Error('Descarga incompleta. Vuelve a intentar.');
+ return result;
+}
+async function migrate(){
+ scope();
+ const items=new Map((await legacyFile(null,null,'list')).map(f=>[f.id,f]));
+ for(const rec of Object.values(S.fiscalGP||{}))for(const f of filesOfLegacy(rec))items.set(f.id,f);
+ let missing=0,failed=0,verified=0;
+ for(const f of items.values()){
+  try{
+   scope();
+   const file=await legacyFile(f.id);
+   if(!file){if(!(await scope().doc(f.id).get(server)).exists)missing++;continue}
+   await publish(f,file,usedLegacy(f.id)?'vinculado':'pendiente');
+   verified++;
+  }catch(e){failed++;console.warn('Migración',f.id,e.message)}
+ }
+ return 'Procesados: '+verified+'. Sin copia en este equipo ni en Firebase: '+missing+'. Errores: '+failed+'. Se conservan los originales.';
+}
+function filesOfLegacy(x){return [x?.archivo,...x?.anexos||[]].filter(Boolean)}
+function usedLegacy(id,records=S.fiscalGP){return Object.values(records||{}).some(x=>filesOfLegacy(x).some(a=>a.id===id))}
+
+function legacyFile(id,file,mode){
+  const prefix='pend:'+owner+':';
   return new Promise((resolve,reject)=>{
    const open=indexedDB.open('GhostPrintAdjuntosI',1);
    open.onupgradeneeded=()=>open.result.createObjectStore('archivos');
@@ -7636,19 +7718,8 @@ function localFile(id,file,mode){
    open.onsuccess=()=>{
     const conn=open.result;
     try{
-     const tx=conn.transaction('archivos',file||mode==='done'||mode==='purge'||mode?.pendingEdit?'readwrite':'readonly'),store=tx.objectStore('archivos');
-     if(mode?.pendingEdit||mode==='purge'){
- const check=store.get(prefix+id);
- check.onsuccess=()=>{
- if(mode==='purge'){if(!check.result)store.delete(id);return}
- if(!check.result){tx.abort();return}
- if(mode.next){store.put(file,mode.next.id);store.put({...mode.next,fecha:check.result.fecha},prefix+mode.next.id)}
- store.delete(prefix+id);if(!mode.linked)store.delete(id)
- };
- tx.oncomplete=()=>resolve(true);tx.onabort=()=>reject(Error('Reabre la bandeja y revisa el espacio disponible.'));return
- }
- const req=mode==='list'?store.getAll(IDBKeyRange.bound(prefix,prefix+'~')):mode==='done'?store.delete(prefix+id):file?store.put(file,id):store.get(id);
-     if(mode==='pending')store.put({id,name:file.name,fecha:today()},prefix+id);
+     const tx=conn.transaction('archivos','readonly'),store=tx.objectStore('archivos');
+     const req=mode==='list'?store.getAll(IDBKeyRange.bound(prefix,prefix+'~')):store.get(id);
      tx.oncomplete=()=>resolve(req.result);
      tx.onabort=()=>reject(Error('No se pudo almacenar el archivo.'));
     }catch(e){reject(e)}finally{conn.close()}
@@ -7672,7 +7743,7 @@ function localFile(id,file,mode){
   const values=rows.map(({row:r,owner,ref,backup,status,numero,control,rif,archivo})=>[r[0],owner,r[2],r[3],r[4],r[5],ref,backup,status,r[8],r[10],r[11],r[12],numero,control,rif,archivo?.name]);
   return '\ufeff'+[head,...values].map(row=>row.map(v=>'"'+String(v??'').replace(/^\s*[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');
  }
- async function persist(entry,record){
+ async function persist(entry,record,chosen,prepared){
   if(!states.includes(record.estado)||!owners.includes(record.titular))throw Error('Revisa el estado y el titular.');
   if(['Lista','Confirmada'].includes(record.estado)&&(!record.referencia||!record.respaldo||record.titular==='Sin identificar'))throw Error('Indica titular, referencia y respaldo antes de marcar Lista o Confirmada.');
   const original=JSON.stringify(S.fiscalGP?.[entry.key]||null);
@@ -7682,6 +7753,8 @@ function localFile(id,file,mode){
    if(JSON.stringify(meta.fiscalGP?.[entry.key]||null)!==original)throw Error('La ficha cambió en otro equipo. Recarga la página.');
    const prior=meta.fiscalGP?.[entry.key];
    if(entry.archivo?.id!==prior?.archivo?.id||JSON.stringify(entry.anexos.map(x=>x.id))!==JSON.stringify((prior?.anexos||[]).map(x=>x.id)))throw Error('Los adjuntos cambiaron. Recarga la ficha.');
+   if(chosen)tx.cloud.update(scope().doc(chosen.id),{estado:'vinculado'});
+   if(prepared)tx.cloud.set(scope().doc(record.archivo.id),prepared);
    const fiscalGP={...meta.fiscalGP,[entry.key]:{...prior,...record}};
    tx.set(DOC,{fiscalGP},{mergeFields:['fiscalGP']});return fiscalGP;
   });
@@ -7709,11 +7782,11 @@ function localFile(id,file,mode){
   const search=field(box,'Buscar factura, control, RIF, referencia o nombre',filters.q||'');search.type='search';
   const totals=node(box,'p');totals.setAttribute('aria-live','polite');
   const csv=node(box,'button','Exportar selección CSV','btn bp');
-  node(box,'p','En cada operación pulsa Tomar foto o Subir imagen o PDF y luego Guardar revisión. Las fotos y PDF solo quedan en este navegador y dispositivo, fuera del JSON y del CSV. Descárgalos antes de borrar datos o cambiar de equipo. La bandeja excluye gastos privados y abonos de compras.','mo');
+  node(box,'p','En cada operación pulsa Tomar foto o Subir imagen o PDF y luego Guardar revisión. Las fotos y PDF se guardan en Firebase fuera del JSON y del CSV. Conserva una copia independiente. La bandeja excluye gastos privados y abonos de compras.','mo');
   const guide=node(app,'section','','c');
   box.after(guide);app.prepend(guide);
   node(guide,'h3','Subir comprobante');
-  node(guide,'p','Elige un archivo para buscar la operación o guardarlo para después. El archivo queda en este navegador. Solo se registra al confirmar.','mo');
+  node(guide,'p','Elige un archivo para buscar la operación o guardarlo para después. Se comparte con las cuentas fiscales autorizadas del período. Solo se registra al confirmar.','mo');
   const statusFile=node(guide,'p');statusFile.setAttribute('role','status');
   const tray=node(guide,'div');let pending=[];
   const buttons=node(guide,'div');guide.insertBefore(buttons,statusFile);
@@ -7755,7 +7828,7 @@ function choose(f,text,edit){
  try{await db.runTransaction(async tx=>{
  const meta=(await tx.get(DOC)).data(),current=(await tx.get(db.collection(collection).doc(String(e.x.id)))).data();
  if(!current||['id','fecha','f','monto','costo','total','abono','desc','proveedor','cliente'].some(k=>String(current[k]??'')!==String(e.x[k]??'')))throw Error('La operación cambió. Vuelve a abrir la ficha.');
- const changes=gpAttach(meta,e.key,file);tx.set(DOC,changes,{mergeFields:Object.keys(changes)})
+ const changes=gpAttach(tx,meta,e.key,file);tx.set(DOC,changes,{mergeFields:Object.keys(changes)})
  });await gpFinishFile(file);toast('Respaldo vinculado.')}catch(err){toast(err.message);link.disabled=false}
  };
  if(k!==kind&&e.left>.004)node(card,'button','Registrar '+kind.toLowerCase()+' nuevo','btn bp').onclick=()=>{
@@ -7847,7 +7920,7 @@ function fileTools(parent,f,key){
  input.onchange=()=>{const file=input.files[0];input.value='';if(file)return change(file)};
  async function change(file){
  if(file&&(!file.size||file.size>10485760||!['image/jpeg','image/png','image/heic','image/heif','image/webp','image/gif','application/pdf'].includes(file.type)))return toast('Elige una imagen o PDF de hasta 10 MB.');
- if(!confirm((file?'¿Reemplazar '+f.name+' por '+file.name:'¿Eliminar '+f.name)+(key?' de '+key:' de pendientes')+'? Se quitará la copia local si no tiene otros vínculos. La operación y los saldos se conservan.'))return;
+ if(!confirm((file?'¿Reemplazar '+f.name+' por '+file.name:'¿Eliminar '+f.name)+(key?' de '+key:' de pendientes')+'? Se retirará de la vista compartida. Se conservan los archivos originales. La operación y los saldos se conservan.'))return;
  remove.disabled=replace.disabled=true;
  let next=file?{id:crypto.randomUUID(),name:file.name}:null;
  try{
@@ -7855,10 +7928,11 @@ function fileTools(parent,f,key){
  const linked=used(f.id);
  await localFile(f.id,file,{pendingEdit:true,linked,next});
  }else{
- if(next)await localFile(next.id,file);
+ const prepared=next&&await prepare(next,file,"vinculado");
  const result=await db.runTransaction(async tx=>{
  const meta=(await tx.get(DOC)).data(),old=meta?.fiscalGP?.[key];
  if(!old||String(meta.gpYear||'')!==String(S.gpYear||'')||!filesOf(old).some(a=>a.id===f.id))throw Error('La ficha cambió. Vuelve a abrirla.');
+ if(next)tx.cloud.set(scope().doc(next.id),prepared);
  const files=filesOf(old).map(a=>a.id===f.id?next:a).filter(Boolean);
  const record={...old,archivo:files[0]||null,anexos:files.slice(1)};
  if(old.archivo?.id===f.id&&(!old.respaldo||old.respaldo===f.name))record.respaldo=files[0]?.name||'';
@@ -7872,6 +7946,14 @@ function fileTools(parent,f,key){
  }catch(e){toast('No se completó el cambio. '+e.message)}finally{remove.disabled=replace.disabled=false}
  }
 }
+const migration=node(guide,'button','Migrar archivos locales','btn bs');
+migration.onclick=async()=>{
+ if(!confirm('¿Compartir las pendientes locales de esta cuenta y los respaldos vinculados con el espacio estudioNuevo1, período '+(S.gpYear||'inicial')+'? Verifica el período antes de continuar.'))return;
+ migration.disabled=true;
+ try{statusFile.textContent='Migrando…';statusFile.textContent=await migrate();await loadTray()}
+ catch(e){statusFile.textContent=e.message}finally{migration.disabled=false}
+};
+node(guide,'button','Actualizar pendientes','btn bs').onclick=()=>loadTray();
 const archive=node(guide,'details');node(archive,'summary','Administrar respaldos vinculados · todos los meses');
 archive.ontoggle=()=>{
  if(!archive.open)return;
@@ -7882,9 +7964,11 @@ archive.ontoggle=()=>{
  }
  if(!archive.querySelector('section'))node(archive,'section','No hay archivos vinculados.')
 };
-async function loadTray(){
+let revision=0;
+async function loadTray(snapshot){
+ const ticket=++revision;
    try{
-    pending=await localFile(null,null,'list');tray.replaceChildren();
+    const rows=snapshot?snapshot.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.fecha.localeCompare(b.fecha)):await localFile(null,null,'list');if(ticket!==revision)return;pending=rows;tray.replaceChildren();
     node(tray,'strong','Pendientes locales · Todos los meses ('+pending.length+')');
     for(const f of pending){
      const line=node(tray,'div');line.style.cssText='margin:10px 0;overflow-wrap:anywhere';
@@ -7895,7 +7979,7 @@ async function loadTray(){
      }catch(e){toast(e.message)}}
     }
     if(pending.length)node(tray,'p','Para vincularla, abre la operación abajo, pulsa Usar pendiente y guarda la revisión.','mo');
-   }catch(e){statusFile.textContent='No se pudo abrir el almacenamiento local. Revisa los permisos de este navegador.'}
+   }catch(e){statusFile.textContent='No se pudo actualizar Firebase. '+e.message+''}
   }
   for(const camera of [true,false]){
    const input=node(buttons,'input');input.type='file';input.hidden=true;input.accept=camera?'image/*':'image/*,application/pdf';
@@ -7905,11 +7989,16 @@ async function loadTray(){
     const file=input.files[0];input.value='';if(!file)return;
     if(!file.size||file.size>10485760||!['image/jpeg','image/png','image/webp','image/heic','image/heif','image/gif','application/pdf'].includes(file.type)){statusFile.textContent='Elige una foto o PDF de hasta 10 MB.';return}
     btn.disabled=true;statusFile.textContent='Guardando…';
-    try{const id=crypto.randomUUID();await localFile(id,file,'pending');if(!skipRead.checked)review({id,name:file.name});statusFile.textContent='Factura pendiente guardada en este navegador.';await loadTray()}
-    catch(e){statusFile.textContent='No se guardó. Revisa el espacio y los permisos del navegador.'}finally{btn.disabled=false}
+    try{const id=crypto.randomUUID();await localFile(id,file,'pending');if(!skipRead.checked)review({id,name:file.name});statusFile.textContent='Factura pendiente guardada en Firebase.';await loadTray()}
+    catch(e){statusFile.textContent='No se confirmó la carga. Actualiza la bandeja antes de reintentar. '+e.message+''}finally{btn.disabled=false}
    }
   }
   loadTray();
+  const stop=scope().where('periodo','==',String(S.gpYear||'')).where('estado','==','pendiente').onSnapshot(s=>{
+   if(!s.metadata.fromCache&&!s.metadata.hasPendingWrites)loadTray(s)
+  },e=>statusFile.textContent=e.message);
+  const observer=new MutationObserver(()=>{if(!tray.isConnected){stop();observer.disconnect()}});
+  observer.observe(document.body,{childList:true,subtree:true});
   const help=node(guide,'p','','mo');
   const list=node(app,'section');
   function refresh(){
@@ -7944,7 +8033,7 @@ async function loadTray(){
     const use=node(card,'button','Usar pendiente','btn bs'),choices=node(card,'div');
     use.onclick=async()=>{
      await loadTray();choices.replaceChildren();
-     if(!pending.length)node(choices,'p','No hay facturas pendientes en este navegador.');
+     if(!pending.length)node(choices,'p','No hay facturas pendientes en este período.');
      for(const f of pending){
       const b=node(choices,'button',f.fecha+' · '+f.name,'btn bs');b.style.whiteSpace='normal';
       b.onclick=()=>{chosen=f;selected=null;backup.value=f.name;note.textContent=f.name+' · Pulsa Guardar revisión';choices.replaceChildren()}
@@ -7979,9 +8068,9 @@ async function loadTray(){
     }
     const save=node(card,'button','Guardar revisión','btn bp');
     save.onclick=async()=>{save.disabled=true;try{
-      if(chosen){if(!await localFile(chosen.id))throw Error('Archivo no disponible');attachment={id:chosen.id,name:chosen.name}}if(selected){const id=crypto.randomUUID();await localFile(id,selected);attachment={id,name:selected.name};selected=null}
+      let prepared;if(chosen){if(!await localFile(chosen.id))throw Error('Archivo no disponible');attachment={id:chosen.id,name:chosen.name}}if(selected){const id=crypto.randomUUID();attachment={id,name:selected.name};prepared=await prepare(attachment,selected,"vinculado")}
       const anexos=[...entry.anexos];if(entry.archivo&&entry.archivo.id!==attachment?.id)anexos.push(entry.archivo);
-      await persist(entry,{anexos,archivo:attachment,numero:numero.value.trim(),control:control.value.trim(),rif:rif.value.trim(),titular:who.value,estado:state.value,referencia:ref.value.trim()||numero.value.trim(),respaldo:backup.value.trim()||attachment?.name||''});
+      await persist(entry,{anexos,archivo:attachment,numero:numero.value.trim(),control:control.value.trim(),rif:rif.value.trim(),titular:who.value,estado:state.value,referencia:ref.value.trim()||numero.value.trim(),respaldo:backup.value.trim()||attachment?.name||''},chosen,prepared);selected=null;
       if(chosen){try{await localFile(chosen.id,null,'done');if(view==='fiscal')go('fiscal')}catch(e){refresh();toast('Revisión guardada. La copia sigue en pendientes.');return}}
       refresh();toast('Revisión guardada.');
     }catch(e){toast(e.message,'#f87171')}finally{save.disabled=false}};
@@ -8142,7 +8231,7 @@ var db={
   runTransaction:function(fn){
     return fs.runTransaction(async function(tx){
       ensurePeriod((await tx.get(main)).data()||{});
-      return fn({
+      return fn({cloud:tx,
         get:function(r){return tx.get(r.raw).then(function(s){return snapDoc(r.col,s);});},
         set:function(r,d,o){if(o)tx.set(r.raw,limpio(d),o);else tx.set(r.raw,limpio(d));},
         update:function(r,d){tx.update(r.raw,limpio(d));},
